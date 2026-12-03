@@ -18,6 +18,23 @@ class AppSnackBar {
     );
   }
 
+  static void showSuccessWithUndo(
+    BuildContext context,
+    String message, {
+    required VoidCallback onUndo,
+    Duration duration = const Duration(seconds: 6),
+  }) {
+    _showSnackBar(
+      context: context,
+      message: message,
+      borderColor: const Color(0xFF22C55E),
+      iconColor: const Color(0xFF22C55E),
+      icon: Icons.check_circle_outline_rounded,
+      duration: duration,
+      onUndo: onUndo,
+    );
+  }
+
   static void showError(
     BuildContext context,
     String message, {
@@ -55,6 +72,7 @@ class AppSnackBar {
     required Color iconColor,
     required IconData icon,
     required Duration duration,
+    VoidCallback? onUndo,
   }) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -91,6 +109,32 @@ class AppSnackBar {
                 ),
               ),
             ),
+            if (onUndo != null) ...[
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: () {
+                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                  onUndo();
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFC59B27).withOpacity(0.25),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0xFFC59B27), width: 1),
+                  ),
+                  child: const Text(
+                    'UNDO',
+                    style: TextStyle(
+                      color: Color(0xFFC59B27),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

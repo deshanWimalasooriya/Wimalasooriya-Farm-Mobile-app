@@ -29,6 +29,7 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
   // Egg Yields State
   int _eggYieldCount = 500;
   final TextEditingController _eggYieldController = TextEditingController(text: '500');
+  DateTime _selectedEggDate = DateTime.now();
 
   @override
   void dispose() {
@@ -91,24 +92,30 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
 
     final db = ref.read(databaseServiceProvider);
     try {
-      await db.recordFlockChange(
+      final newLogId = await db.recordFlockChange(
         action: action,
         count: count,
         reason: _selectedReason,
         loggedBy: 'Deshan Wimalasooriya',
       );
       if (mounted) {
-        if (action == 'add') {
-          AppSnackBar.showSuccess(
-            context,
-            'Successfully recorded flock change: +$count Hens ($_selectedReason)',
-          );
-        } else {
-          AppSnackBar.showInfo(
-            context,
-            'Successfully recorded flock change: -$count Hens ($_selectedReason)',
-          );
-        }
+        final msg = action == 'add'
+            ? 'Successfully recorded flock change: +$count Hens ($_selectedReason)'
+            : 'Successfully recorded flock change: -$count Hens ($_selectedReason)';
+        AppSnackBar.showSuccessWithUndo(
+          context,
+          msg,
+          onUndo: () async {
+            try {
+              await db.undoFlockLog(newLogId, action: action, count: count);
+              if (context.mounted) {
+                AppSnackBar.showSuccess(context, 'Undone flock change for $count hens.');
+              }
+            } catch (err) {
+              if (context.mounted) AppSnackBar.showError(context, 'Notice: $err');
+            }
+          },
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -166,6 +173,8 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
     final metricsAsync = ref.watch(farmMetricsStreamProvider);
     final flockLedgerAsync = ref.watch(flockLedgerStreamProvider);
     final eggLogsAsync = ref.watch(eggLogsStreamProvider);
+    final totalEggsAsync = ref.watch(totalEggsStreamProvider);
+    final totalEggs = totalEggsAsync.value ?? metricsAsync.value?.todayEggCount ?? 0;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currentDateStr = DateFormat('MMMM d, y').format(DateTime.now());
 
@@ -281,6 +290,8 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
               // Recent Flock Activity Audit Log (Real Stream, Zero Mock Data)
               _buildRecentFlockActivityCard(flockLedgerAsync, isDark),
             ] else ...[
+              _buildLiveEggStockBanner(totalEggs, formatter, isDark),
+              const SizedBox(height: 20),
               _buildEggYieldsSubTab(isDark, formatter),
               const SizedBox(height: 20),
               _buildRecentEggYieldActivityCard(eggLogsAsync, isDark, formatter),
@@ -755,12 +766,23 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
                             ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           timeStr,
                           style: const TextStyle(
                             fontSize: 12,
                             color: Color(0xFF94A3B8),
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          icon: const Icon(Icons.undo_rounded, size: 18, color: AppColors.darkPrimaryGold),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          tooltip: 'Undo Flock Log',
+                          onPressed: () => _confirmUndoFlockLog(entry, timeStr),
                         ),
                       ],
                     ),
@@ -858,6 +880,118 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 14),
+
+          // Optional Date Selector Row (Default: Today)
+          Builder(
+            builder: (context) {
+              final now = DateTime.now();
+              final isToday = _selectedEggDate.year == now.year &&
+                  _selectedEggDate.month == now.month &&
+                  _selectedEggDate.day == now.day;
+              final dateLabel = isToday
+                  ? 'Date: Today (${DateFormat('MMM d, yyyy').format(_selectedEggDate)})'
+                  : 'Date: ${DateFormat('MMM d, yyyy').format(_selectedEggDate)}';
+
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isToday
+                        ? (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1))
+                        : AppColors.darkPrimaryGold,
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    InkWell(
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _selectedEggDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now(),
+                        );
+                        if (picked != null) {
+                          setState(() => _selectedEggDate = picked);
+                        }
+                      },
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.calendar_month_rounded,
+                            size: 18,
+                            color: isToday ? (isDark ? Colors.white70 : Colors.black54) : AppColors.darkPrimaryGold,
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: _selectedEggDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime.now(),
+                          );
+                          if (picked != null) {
+                            setState(() => _selectedEggDate = picked);
+                          }
+                        },
+                        child: Text(
+                          dateLabel,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: isToday ? FontWeight.normal : FontWeight.bold,
+                            color: isToday
+                                ? (isDark ? Colors.white70 : const Color(0xFF475569))
+                                : AppColors.darkPrimaryGold,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    if (!isToday) ...[
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () => setState(() => _selectedEggDate = DateTime.now()),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.darkPrimaryGold.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: AppColors.darkPrimaryGold, width: 0.8),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.replay_rounded, size: 13, color: AppColors.darkPrimaryGold),
+                              SizedBox(width: 4),
+                              Text(
+                                'Reset',
+                                style: TextStyle(
+                                  color: AppColors.darkPrimaryGold,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,
@@ -866,6 +1000,12 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
               onPressed: () async {
                 final count = int.tryParse(_eggYieldController.text) ?? _eggYieldCount;
                 if (count <= 0) return;
+
+                final now = DateTime.now();
+                final isToday = _selectedEggDate.year == now.year &&
+                    _selectedEggDate.month == now.month &&
+                    _selectedEggDate.day == now.day;
+                final dateText = isToday ? 'today' : DateFormat('MMM d, yyyy').format(_selectedEggDate);
 
                 final confirm = await showDialog<bool>(
                   context: context,
@@ -887,7 +1027,7 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
                       ],
                     ),
                     content: Text(
-                      'Record $count eggs collected today into Firestore egg logs?',
+                      'Record $count eggs collected on $dateText into Firestore egg logs?',
                       style: const TextStyle(color: Colors.white70),
                     ),
                     actions: [
@@ -910,11 +1050,29 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
                 if (confirm != true) return;
 
                 final db = ref.read(databaseServiceProvider);
-                await db.recordEggProduction(producedCount: count, loggedBy: 'Deshan Wimalasooriya');
+                final entryDate = _selectedEggDate;
+                final newLogId = await db.recordEggProduction(
+                  producedCount: count,
+                  loggedBy: 'Deshan Wimalasooriya',
+                  entryDate: entryDate,
+                );
                 if (mounted) {
-                  AppSnackBar.showSuccess(
+                  setState(() {
+                    _selectedEggDate = DateTime.now();
+                  });
+                  AppSnackBar.showSuccessWithUndo(
                     context,
-                    'Successfully recorded $count eggs collected today!',
+                    'Successfully recorded $count eggs collected on $dateText!',
+                    onUndo: () async {
+                      try {
+                        await db.undoEggYieldLog(newLogId, count);
+                        if (context.mounted) {
+                          AppSnackBar.showSuccess(context, 'Undone: Deducted $count eggs from stock.');
+                        }
+                      } catch (err) {
+                        if (context.mounted) AppSnackBar.showError(context, 'Notice: $err');
+                      }
+                    },
                   );
                 }
               },
@@ -1025,6 +1183,16 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
                             fontSize: 12,
                             color: isDark ? const Color(0xFF94A3B8) : Colors.black45,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          icon: const Icon(Icons.undo_rounded, size: 18, color: AppColors.darkPrimaryGold),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          tooltip: 'Undo Egg Yield',
+                          onPressed: () => _confirmUndoEggLog(entry, formatter, timeStr),
                         ),
                       ],
                     ),
@@ -1043,6 +1211,203 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildLiveEggStockBanner(int availableEggs, NumberFormat formatter, bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: availableEggs > 0 ? AppColors.darkPrimaryGold.withOpacity(0.5) : const Color(0xFFEF4444),
+          width: 1.2,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: (availableEggs > 0 ? AppColors.darkPrimaryGold : const Color(0xFFEF4444)).withOpacity(0.18),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.egg_outlined,
+              color: availableEggs > 0 ? AppColors.darkPrimaryGold : const Color(0xFFEF4444),
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Total Available Egg Stock',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    letterSpacing: 0.5,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${formatter.format(availableEggs)} Eggs',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: availableEggs > 0
+                        ? (isDark ? Colors.white : const Color(0xFF0F172A))
+                        : const Color(0xFFEF4444),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: (availableEggs > 0 ? const Color(0xFF22C55E) : const Color(0xFFEF4444)).withOpacity(0.15),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: availableEggs > 0 ? const Color(0xFF22C55E) : const Color(0xFFEF4444),
+                width: 0.8,
+              ),
+            ),
+            child: Text(
+              availableEggs > 0 ? 'In Stock' : 'Out of Stock',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: availableEggs > 0 ? const Color(0xFF22C55E) : const Color(0xFFEF4444),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmUndoFlockLog(FlockLedgerEntry entry, String timeStr) async {
+    final isAdd = entry.action == 'add';
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF16264C),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.undo_rounded, color: AppColors.darkPrimaryGold),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Confirm Undo Flock Entry',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Undo ${isAdd ? '+' : '-'}${entry.count} Hens (${entry.reason}) logged on $timeStr?\n\nThis will remove the log and reverse the hen count (${isAdd ? 'deduct' : 'add back'} ${entry.count} hens) in the live flock metrics.',
+          style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white60)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('CONFIRM UNDO', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      final db = ref.read(databaseServiceProvider);
+      await db.undoFlockLog(entry.id, action: entry.action, count: entry.count);
+      if (mounted) {
+        AppSnackBar.showSuccess(
+          context,
+          'Undone: Reversed ${isAdd ? '-' : '+'}${entry.count} hens and deleted log.',
+        );
+      }
+    } catch (e) {
+      if (mounted) AppSnackBar.showError(context, 'Notice: $e');
+    }
+  }
+
+  Future<void> _confirmUndoEggLog(EggLogEntry entry, NumberFormat formatter, String timeStr) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF16264C),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.undo_rounded, color: AppColors.darkPrimaryGold),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Confirm Undo Egg Yield',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Undo +${formatter.format(entry.producedCount)} Eggs collected on $timeStr?\n\nThis will remove the log and deduct ${formatter.format(entry.producedCount)} eggs from the system\'s live egg stock.',
+          style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white60)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('CONFIRM UNDO', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      final db = ref.read(databaseServiceProvider);
+      await db.undoEggYieldLog(entry.id, entry.producedCount);
+      if (mounted) {
+        AppSnackBar.showSuccess(
+          context,
+          'Undone: Deducted ${formatter.format(entry.producedCount)} eggs and removed log.',
+        );
+      }
+    } catch (e) {
+      if (mounted) AppSnackBar.showError(context, 'Notice: $e');
+    }
   }
 
   static FlLine _gridLine(double value) => const FlLine(

@@ -122,32 +122,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (!mounted) return;
 
       if (userRole.toLowerCase().contains('customer')) {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(
-            builder: (context) => CustomerHomeScreen(
-              onLogout: () async {
-                final p = await SharedPreferences.getInstance();
-                await p.setBool('is_logged_in', false);
-                try {
-                  await FirebaseAuth.instance.signOut();
-                } catch (_) {}
-                ref.invalidate(authUserProvider);
-                ref.invalidate(currentUserStreamProvider);
-                if (context.mounted) {
-                  Navigator.of(context).pushAndRemoveUntil(
-                    MaterialPageRoute(
-                      builder: (context) => LoginScreen(
-                        onLoginSuccess: () {},
-                      ),
-                    ),
-                    (route) => false,
-                  );
-                }
-              },
-            ),
-          ),
-          (route) => false,
+        final p = await SharedPreferences.getInstance();
+        await p.setBool('is_logged_in', false);
+        try {
+          await FirebaseAuth.instance.signOut();
+        } catch (_) {}
+        ref.invalidate(authUserProvider);
+        ref.invalidate(currentUserStreamProvider);
+
+        if (!mounted) return;
+        setState(() => _isLoading = false);
+        AppSnackBar.showError(
+          context,
+          'Access Denied: Customers must use the Wimalasooriya Farms Customer App.',
         );
+        return;
       } else {
         // Admin, Manager, or operational staff
         widget.onLoginSuccess();

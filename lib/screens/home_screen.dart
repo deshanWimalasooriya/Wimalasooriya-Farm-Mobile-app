@@ -7,11 +7,26 @@ import '../core/widgets/hen_icon.dart';
 import '../models/farm_models.dart';
 import '../providers/farm_providers.dart';
 import '../utils/app_snackbar.dart';
+import '../services/admin_update_checker_service.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   final VoidCallback onOpenNotifications;
 
   const HomeScreen({super.key, required this.onOpenNotifications});
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      AdminUpdateCheckerService.checkForUpdate(context);
+      ref.read(databaseServiceProvider).ensureEggInventoryInitialized();
+    });
+  }
 
   String _getTimeBasedGreeting(String name) {
     final hour = DateTime.now().hour;
@@ -289,10 +304,12 @@ class HomeScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final metricsAsync = ref.watch(farmMetricsStreamProvider);
     final tasksAsync = ref.watch(dailyTasksStreamProvider);
     final userAsync = ref.watch(currentUserStreamProvider);
+    final totalEggsAsync = ref.watch(totalEggsStreamProvider);
+    final totalEggs = totalEggsAsync.value ?? metricsAsync.value?.todayEggCount ?? 0;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final currentDateStr = DateFormat('MMMM d, y').format(DateTime.now());
@@ -341,7 +358,7 @@ class HomeScreen extends ConsumerWidget {
                   children: [
                     IconButton(
                       icon: const Icon(Icons.notifications_rounded, size: 28),
-                      onPressed: onOpenNotifications,
+                      onPressed: widget.onOpenNotifications,
                     ),
                     if (unreadNotifsCount > 0)
                       Positioned(
@@ -433,11 +450,19 @@ class HomeScreen extends ConsumerWidget {
               _buildLifetimeProfitCard(context, ref, isDark),
               const SizedBox(height: 18),
 
+              // Real-Time Total Egg Stock KPI Card
+              metricsAsync.when(
+                data: (metrics) => _buildTotalEggStockCard(metrics, isDark, liveTotalEggs: totalEggs),
+                loading: () => _buildTotalEggStockCard(null, isDark, isLoading: true, liveTotalEggs: totalEggs),
+                error: (err, stack) => _buildTotalEggStockCard(null, isDark, liveTotalEggs: totalEggs),
+              ),
+              const SizedBox(height: 18),
+
               // Daily Snapshot Card (100% Real-Time Firebase Stream)
               metricsAsync.when(
-                data: (metrics) => _buildDailySnapshotCard(metrics, isDark),
-                loading: () => _buildDailySnapshotCard(null, isDark, isLoading: true),
-                error: (err, stack) => _buildDailySnapshotCard(null, isDark),
+                data: (metrics) => _buildDailySnapshotCard(metrics, isDark, liveTotalEggs: totalEggs),
+                loading: () => _buildDailySnapshotCard(null, isDark, isLoading: true, liveTotalEggs: totalEggs),
+                error: (err, stack) => _buildDailySnapshotCard(null, isDark, liveTotalEggs: totalEggs),
               ),
               const SizedBox(height: 22),
 
@@ -593,9 +618,9 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildDailySnapshotCard(FarmMetrics? metrics, bool isDark, {bool isLoading = false}) {
+  Widget _buildDailySnapshotCard(FarmMetrics? metrics, bool isDark, {bool isLoading = false, int? liveTotalEggs}) {
     final henCount = metrics?.currentHenCount ?? 0;
-    final eggCount = metrics?.todayEggCount ?? 0;
+    final eggCount = liveTotalEggs ?? metrics?.todayEggCount ?? 0;
     final unitPrice = metrics?.unitEggPrice ?? 40.0;
     final revenue = eggCount * unitPrice;
 
@@ -631,11 +656,15 @@ class HomeScreen extends ConsumerWidget {
             children: [
               const HenIcon(size: 26, color: Colors.white),
               const SizedBox(width: 14),
-              const Text(
-                'Hens',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+              const Expanded(
+                child: Text(
+                  'Hens',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Text(
                 formatter.format(henCount),
                 style: const TextStyle(
@@ -648,16 +677,20 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // Today's Eggs Row
+          // Available Egg Stock Row
           Row(
             children: [
               const Icon(Icons.egg_outlined, size: 26, color: Colors.white),
               const SizedBox(width: 14),
-              const Text(
-                "Today's Eggs",
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+              const Expanded(
+                child: Text(
+                  'Available Egg Stock',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Text(
                 formatter.format(eggCount),
                 style: const TextStyle(
@@ -867,6 +900,114 @@ class HomeScreen extends ConsumerWidget {
         ),
       ),
       error: (_, __) => const SizedBox.shrink(),
+    );
+  }
+
+  Widget _buildTotalEggStockCard(FarmMetrics? metrics, bool isDark, {bool isLoading = false, int? liveTotalEggs}) {
+    final availableEggs = liveTotalEggs ?? metrics?.todayEggCount ?? 0;
+    final formatter = NumberFormat('#,###');
+    final hasStock = availableEggs > 0;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkCardSurface : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: hasStock ? AppColors.darkPrimaryGold.withOpacity(0.6) : const Color(0xFFEF4444).withOpacity(0.6),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: (hasStock ? AppColors.darkPrimaryGold : const Color(0xFFEF4444)).withOpacity(0.12),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: (hasStock ? AppColors.darkPrimaryGold : const Color(0xFFEF4444)).withOpacity(0.18),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.egg_outlined,
+              color: hasStock ? AppColors.darkPrimaryGold : const Color(0xFFEF4444),
+              size: 28,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'TOTAL AVAILABLE EGG STOCK',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.8,
+                          color: Color(0xFF94A3B8),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                      decoration: BoxDecoration(
+                        color: (hasStock ? const Color(0xFF22C55E) : const Color(0xFFEF4444)).withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: hasStock ? const Color(0xFF22C55E) : const Color(0xFFEF4444),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Text(
+                        hasStock ? 'In Stock' : 'Empty',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: hasStock ? const Color(0xFF22C55E) : const Color(0xFFEF4444),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  isLoading ? 'Loading...' : '${formatter.format(availableEggs)} Eggs',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: hasStock ? AppColors.darkPrimaryGold : const Color(0xFFEF4444),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Live Inventory in Farm Storage',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 

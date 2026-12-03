@@ -24,6 +24,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
   // 1. Eggs Sub-Tab State (1-by-1 stepper)
   int _soldEggs = 100;
   final TextEditingController _soldEggsController = TextEditingController(text: '100');
+  DateTime _selectedSaleDate = DateTime.now();
 
   // 2. Salary Payments Sub-Tab State
   Worker? _selectedWorker;
@@ -233,7 +234,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     if (_soldEggs <= 0) return;
 
     final metrics = ref.read(farmMetricsStreamProvider).value;
-    final availableEggs = metrics?.todayEggCount ?? 0;
+    final totalEggsAsync = ref.read(totalEggsStreamProvider);
+    final availableEggs = totalEggsAsync.value ?? metrics?.todayEggCount ?? 0;
     if (_soldEggs > availableEggs) {
       if (mounted) {
         AppSnackBar.showError(
@@ -245,9 +247,15 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     }
 
     final total = _soldEggs * unitPrice;
+    final now = DateTime.now();
+    final isToday = _selectedSaleDate.year == now.year &&
+        _selectedSaleDate.month == now.month &&
+        _selectedSaleDate.day == now.day;
+    final dateStr = isToday ? 'today' : DateFormat('MMM d, yyyy').format(_selectedSaleDate);
+
     final confirmed = await _showConfirmationDialog(
       title: 'Confirm Egg Sale',
-      content: 'Record sale of $_soldEggs eggs at Rs. ${unitPrice.toStringAsFixed(2)} each?\nTotal Income: +Rs. ${NumberFormat('#,###.00').format(total)}',
+      content: 'Record sale of $_soldEggs eggs on $dateStr at Rs. ${unitPrice.toStringAsFixed(2)} each?\nTotal Income: +Rs. ${NumberFormat('#,###.00').format(total)}',
       confirmText: 'RECORD SALE',
       confirmColor: const Color(0xFF22C55E),
     );
@@ -255,15 +263,31 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     if (!confirmed) return;
 
     try {
-      await db.recordEggSale(
+      final soldCount = _soldEggs;
+      final saleDate = _selectedSaleDate;
+      final newTxId = await db.recordEggSale(
         count: _soldEggs,
         unitPrice: unitPrice,
         loggedBy: 'Deshan Wimalasooriya',
+        entryDate: saleDate,
       );
       if (mounted) {
-        AppSnackBar.showSuccess(
+        setState(() {
+          _selectedSaleDate = DateTime.now();
+        });
+        AppSnackBar.showSuccessWithUndo(
           context,
-          'Recorded Egg Sale: $_soldEggs eggs (+Rs. ${NumberFormat('#,###.00').format(total)})',
+          'Recorded Egg Sale: $soldCount eggs (+Rs. ${NumberFormat('#,###.00').format(total)})',
+          onUndo: () async {
+            try {
+              await db.undoFinanceTransaction(newTxId, category: 'Eggs', eggQuantity: soldCount);
+              if (context.mounted) {
+                AppSnackBar.showSuccess(context, 'Undone: Restored $soldCount eggs to inventory.');
+              }
+            } catch (err) {
+              if (context.mounted) AppSnackBar.showError(context, 'Notice: $err');
+            }
+          },
         );
       }
     } catch (e) {
@@ -664,7 +688,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     final formatter = NumberFormat('#,###');
 
     final unitPrice = metricsAsync.value?.unitEggPrice ?? 40.0;
-    final availableEggs = metricsAsync.value?.todayEggCount ?? 0;
+    final totalEggsAsync = ref.watch(totalEggsStreamProvider);
+    final availableEggs = totalEggsAsync.value ?? metricsAsync.value?.todayEggCount ?? 0;
     final calculatedIncome = _soldEggs * unitPrice;
     final notifsAsync = ref.watch(adminNotificationsStreamProvider);
     final unreadNotifsCount = notifsAsync.value?.where((n) => !n.isRead).length ?? 0;
@@ -1037,6 +1062,118 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+
+          // Optional Date Selector Row (Default: Today)
+          Builder(
+            builder: (context) {
+              final now = DateTime.now();
+              final isToday = _selectedSaleDate.year == now.year &&
+                  _selectedSaleDate.month == now.month &&
+                  _selectedSaleDate.day == now.day;
+              final dateLabel = isToday
+                  ? 'Date: Today (${DateFormat('MMM d, yyyy').format(_selectedSaleDate)})'
+                  : 'Date: ${DateFormat('MMM d, yyyy').format(_selectedSaleDate)}';
+
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isToday
+                        ? (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1))
+                        : AppColors.darkPrimaryGold,
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    InkWell(
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _selectedSaleDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now(),
+                        );
+                        if (picked != null) {
+                          setState(() => _selectedSaleDate = picked);
+                        }
+                      },
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.calendar_month_rounded,
+                            size: 18,
+                            color: isToday ? (isDark ? Colors.white70 : Colors.black54) : AppColors.darkPrimaryGold,
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: _selectedSaleDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime.now(),
+                          );
+                          if (picked != null) {
+                            setState(() => _selectedSaleDate = picked);
+                          }
+                        },
+                        child: Text(
+                          dateLabel,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: isToday ? FontWeight.normal : FontWeight.bold,
+                            color: isToday
+                                ? (isDark ? Colors.white70 : const Color(0xFF475569))
+                                : AppColors.darkPrimaryGold,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    if (!isToday) ...[
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () => setState(() => _selectedSaleDate = DateTime.now()),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.darkPrimaryGold.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: AppColors.darkPrimaryGold, width: 0.8),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.replay_rounded, size: 13, color: AppColors.darkPrimaryGold),
+                              SizedBox(width: 4),
+                              Text(
+                                'Reset',
+                                style: TextStyle(
+                                  color: AppColors.darkPrimaryGold,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
           ),
           const SizedBox(height: 18),
 
@@ -1963,6 +2100,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                           ],
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         '${isIncome ? '+' : '-'} Rs. ${formatter.format(tx.amount.toInt())}',
                         style: TextStyle(
@@ -1970,6 +2108,14 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                           fontWeight: FontWeight.bold,
                           color: isIncome ? const Color(0xFF22C55E) : const Color(0xFFEF4444),
                         ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton(
+                        icon: const Icon(Icons.undo_rounded, size: 18, color: AppColors.darkPrimaryGold),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        tooltip: 'Undo Transaction',
+                        onPressed: () => _confirmUndoTransaction(tx, formatter),
                       ),
                     ],
                   ),
@@ -1979,5 +2125,72 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _confirmUndoTransaction(FinancialTransaction tx, NumberFormat formatter) async {
+    final isEggSale = tx.category == 'Eggs';
+    final eggsCount = tx.eggQuantity ?? (() {
+      final match = RegExp(r'\((\d+)\s+eggs').firstMatch(tx.description);
+      return match != null ? (int.tryParse(match.group(1)!) ?? 0) : 0;
+    })();
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF16264C),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.undo_rounded, color: AppColors.darkPrimaryGold),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Confirm Undo Transaction',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          isEggSale && eggsCount > 0
+              ? 'Are you sure you want to undo this transaction?\n\n"${tx.description}" (Rs. ${formatter.format(tx.amount.toInt())})\n\nThis will remove the transaction from the financial ledger AND restore $eggsCount eggs back into the live egg stock.'
+              : 'Are you sure you want to undo this transaction?\n\n"${tx.description}" (Rs. ${formatter.format(tx.amount.toInt())})\n\nThis will remove this record from the financial ledger.',
+          style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white60)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('CONFIRM UNDO', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      final db = ref.read(databaseServiceProvider);
+      await db.undoFinanceTransaction(tx.id, category: tx.category, eggQuantity: eggsCount);
+      if (mounted) {
+        AppSnackBar.showSuccess(
+          context,
+          isEggSale && eggsCount > 0
+              ? 'Transaction undone: Restored $eggsCount eggs to stock.'
+              : 'Transaction undone and removed from ledger.',
+        );
+      }
+    } catch (e) {
+      if (mounted) AppSnackBar.showError(context, 'Notice: $e');
+    }
   }
 }

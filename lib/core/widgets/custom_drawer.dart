@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../constants/app_assets.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_provider.dart';
@@ -217,17 +218,40 @@ class CustomNavigationDrawer extends ConsumerWidget {
                   _DrawerTile(
                     icon: Icons.info_outline_rounded,
                     label: 'About & Info',
-                    onTap: () {
+                    onTap: () async {
                       Navigator.pop(context);
+                      final packageInfo = await PackageInfo.fromPlatform();
+                      if (!context.mounted) return;
                       showAboutDialog(
                         context: context,
                         applicationName: 'Wimalasooriya Farms ERP',
-                        applicationVersion: '1.0.0',
+                        applicationVersion: 'v${packageInfo.version} (Build ${packageInfo.buildNumber})',
                         applicationLegalese: '© 2026 Wimalasooriya Farms — Sri Lanka',
                       );
                     },
                   ),
                 ],
+              ),
+            ),
+
+            // Installed App Version Debug Info
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+              child: FutureBuilder<PackageInfo>(
+                future: PackageInfo.fromPlatform(),
+                builder: (context, snapshot) {
+                  final version = snapshot.data?.version ?? '...';
+                  final build = snapshot.data?.buildNumber ?? '';
+                  final buildText = build.isNotEmpty ? ' (Build $build)' : '';
+                  return Text(
+                    'Installed: v$version$buildText',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? Colors.white54 : AppColors.lightTextSecondary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  );
+                },
               ),
             ),
 

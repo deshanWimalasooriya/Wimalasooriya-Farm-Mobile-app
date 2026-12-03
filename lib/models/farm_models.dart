@@ -295,6 +295,7 @@ class FinancialTransaction {
   final String? driverId;
   final String? driverName;
   final int? odometer;
+  final int? eggQuantity;
   final DateTime? timestamp;
 
   FinancialTransaction({
@@ -308,6 +309,7 @@ class FinancialTransaction {
     this.driverId,
     this.driverName,
     this.odometer,
+    this.eggQuantity,
     this.timestamp,
   });
 
@@ -323,6 +325,7 @@ class FinancialTransaction {
       driverId: data['driverId'],
       driverName: data['driverName'],
       odometer: data['odometer'] != null ? (data['odometer'] as num).toInt() : null,
+      eggQuantity: (data['eggQuantity'] as num?)?.toInt() ?? (data['eggsSold'] as num?)?.toInt(),
       timestamp: parseDateTime(data['timestamp']),
     );
   }
@@ -338,6 +341,7 @@ class FinancialTransaction {
       'driverId': driverId,
       'driverName': driverName,
       'odometer': odometer,
+      if (eggQuantity != null) 'eggQuantity': eggQuantity,
       'timestamp': FieldValue.serverTimestamp(),
     };
   }

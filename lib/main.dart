@@ -13,6 +13,7 @@ import 'screens/get_started_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_navigation_shell.dart';
 import 'screens/customer_home_screen.dart';
+import 'utils/app_snackbar.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -113,8 +114,28 @@ class _WimalasooriyaFarmAppState extends ConsumerState<WimalasooriyaFarmApp> {
       homeWidget = userAsync.when(
         data: (user) {
           if (user.role.toLowerCase().contains('customer')) {
-            return CustomerHomeScreen(
-              onLogout: _onLogout,
+            WidgetsBinding.instance.addPostFrameCallback((_) async {
+              final p = await SharedPreferences.getInstance();
+              await p.setBool('is_logged_in', false);
+              try {
+                await FirebaseAuth.instance.signOut();
+              } catch (_) {}
+              ref.invalidate(authUserProvider);
+              ref.invalidate(currentUserStreamProvider);
+              if (mounted) {
+                setState(() => _isLoggedIn = false);
+              }
+              if (context.mounted) {
+                AppSnackBar.showError(
+                  context,
+                  'Access Denied: Customers must use the Wimalasooriya Farms Customer App.',
+                );
+              }
+            });
+            return LoginScreen(
+              onLoginSuccess: () {
+                setState(() => _isLoggedIn = true);
+              },
             );
           }
           return MainNavigationShell(

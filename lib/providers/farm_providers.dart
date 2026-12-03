@@ -38,6 +38,11 @@ final eggLogsStreamProvider = StreamProvider<List<EggLogEntry>>((ref) {
   return db.streamEggLogs();
 });
 
+final totalEggsStreamProvider = StreamProvider<int>((ref) {
+  final db = ref.watch(databaseServiceProvider);
+  return db.streamTotalEggs();
+});
+
 final transactionsStreamProvider = StreamProvider<List<FinancialTransaction>>((ref) {
   final db = ref.watch(databaseServiceProvider);
   return db.streamTransactions();

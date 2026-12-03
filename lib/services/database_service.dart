@@ -125,7 +125,7 @@ class DatabaseService {
   }
 
   // ==================== FLOCK LEDGER ====================
-  Future<void> recordFlockChange({
+  Future<String> recordFlockChange({
     required String action, // 'add' | 'remove'
     required int count,
     required String reason,
@@ -154,6 +154,7 @@ class DatabaseService {
     );
 
     await batch.commit();
+    return newEntryRef.id;
   }
 
   Future<void> resetHenCountToZero({required String loggedBy}) async {
@@ -206,86 +207,376 @@ class DatabaseService {
     });
   }
 
-  Future<void> recordEggProduction({
-    required int producedCount,
-    required String loggedBy,
-  }) async {
-    final batch = _firestore.batch();
-    final eggLogRef = eggLogsCollection.doc();
-
-    batch.set(eggLogRef, {
-      'producedCount': producedCount,
-      'soldCount': 0,
-      'revenue': 0.0,
-      'timestamp': FieldValue.serverTimestamp(),
-      'loggedBy': loggedBy,
+  // ==================== UNIFIED EGG INVENTORY (farm_metrics/inventory) ====================
+  Stream<int> streamTotalEggs() {
+    return farmMetricsCollection.doc('inventory').snapshots().map((doc) {
+      if (doc.exists && doc.data() != null) {
+        final data = doc.data() as Map<String, dynamic>;
+        final val = data['totalEggs'] ?? data['todayEggCount'];
+        if (val != null) {
+          return (val as num).toInt();
+        }
+      }
+      return 0;
     });
-
-    final metricsDoc = farmMetricsCollection.doc('current');
-    batch.set(
-      metricsDoc,
-      {
-        'todayEggCount': producedCount,
-        'updatedAt': FieldValue.serverTimestamp(),
-      },
-      SetOptions(merge: true),
-    );
-
-    await batch.commit();
   }
 
-  Future<void> recordEggSale({
+  Future<void> ensureEggInventoryInitialized() async {
+    try {
+      final inventoryDocRef = farmMetricsCollection.doc('inventory');
+      final invSnap = await inventoryDocRef.get();
+      if (invSnap.exists && invSnap.data() != null) {
+        final data = invSnap.data() as Map<String, dynamic>;
+        if (data['totalEggs'] != null) {
+          return; // Already initialized!
+        }
+      }
+
+      int producedSum = 0;
+      int soldSum = 0;
+
+      final eggLogsSnap = await eggLogsCollection.get();
+      for (final doc in eggLogsSnap.docs) {
+        final data = doc.data() as Map<String, dynamic>;
+        producedSum += (data['producedCount'] as num?)?.toInt() ?? 0;
+        soldSum += (data['soldCount'] as num?)?.toInt() ?? 0;
+      }
+
+      int calculatedStock = producedSum - soldSum;
+
+      // Fallback: check if 'current' document has todayEggCount
+      if (calculatedStock <= 0) {
+        final currentSnap = await farmMetricsCollection.doc('current').get();
+        if (currentSnap.exists && currentSnap.data() != null) {
+          final cData = currentSnap.data() as Map<String, dynamic>;
+          final cEggs = (cData['todayEggCount'] as num?)?.toInt() ?? 0;
+          if (cEggs > 0) {
+            calculatedStock = cEggs;
+          }
+        }
+      }
+
+      if (calculatedStock < 0) calculatedStock = 0;
+
+      await inventoryDocRef.set({
+        'totalEggs': calculatedStock,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      await farmMetricsCollection.doc('current').set({
+        'todayEggCount': calculatedStock,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      debugPrint('[DatabaseService] Initialized farm_metrics/inventory.totalEggs = $calculatedStock');
+    } catch (e) {
+      debugPrint('[DatabaseService] ensureEggInventoryInitialized notice: $e');
+    }
+  }
+
+  dynamic _resolveEntryTimestamp(DateTime? entryDate) {
+    final now = DateTime.now();
+    if (entryDate == null ||
+        (entryDate.year == now.year &&
+         entryDate.month == now.month &&
+         entryDate.day == now.day)) {
+      return FieldValue.serverTimestamp();
+    } else {
+      final combined = DateTime(
+        entryDate.year,
+        entryDate.month,
+        entryDate.day,
+        now.hour,
+        now.minute,
+        now.second,
+      );
+      return Timestamp.fromDate(combined);
+    }
+  }
+
+  Future<String> recordEggProduction({
+    required int producedCount,
+    required String loggedBy,
+    DateTime? entryDate,
+  }) async {
+    final inventoryDocRef = farmMetricsCollection.doc('inventory');
+    final currentMetricsDocRef = farmMetricsCollection.doc('current');
+    final eggLogRef = eggLogsCollection.doc();
+    final logTimestamp = _resolveEntryTimestamp(entryDate);
+
+    await _firestore.runTransaction((transaction) async {
+      final invSnap = await transaction.get(inventoryDocRef);
+      int currentTotal = 0;
+      if (invSnap.exists && invSnap.data() != null) {
+        final data = invSnap.data() as Map<String, dynamic>;
+        currentTotal = (data['totalEggs'] as num?)?.toInt() ?? 0;
+      } else {
+        final curSnap = await transaction.get(currentMetricsDocRef);
+        if (curSnap.exists && curSnap.data() != null) {
+          final cData = curSnap.data() as Map<String, dynamic>;
+          currentTotal = (cData['todayEggCount'] as num?)?.toInt() ?? 0;
+        }
+      }
+
+      final newTotal = currentTotal + producedCount;
+
+      transaction.set(
+        inventoryDocRef,
+        {
+          'totalEggs': newTotal,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      transaction.set(
+        currentMetricsDocRef,
+        {
+          'todayEggCount': newTotal,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      transaction.set(eggLogRef, {
+        'producedCount': producedCount,
+        'soldCount': 0,
+        'revenue': 0.0,
+        'timestamp': logTimestamp,
+        'loggedBy': loggedBy,
+      });
+    });
+
+    return eggLogRef.id;
+  }
+
+  Future<String> recordEggSale({
     required int count,
     required double unitPrice,
     required String loggedBy,
+    DateTime? entryDate,
   }) async {
     final double calculatedIncome = count * unitPrice;
-    final batch = _firestore.batch();
-
-    // 1. Financial Ledger Entry
+    final inventoryDocRef = farmMetricsCollection.doc('inventory');
+    final currentMetricsDocRef = farmMetricsCollection.doc('current');
     final financeRef = financialLedgerCollection.doc();
-    batch.set(financeRef, {
-      'type': 'income',
-      'category': 'Eggs',
-      'amount': calculatedIncome,
-      'description': 'Egg Sales ($count eggs @ Rs. ${unitPrice.toStringAsFixed(2)})',
-      'timestamp': FieldValue.serverTimestamp(),
-    });
-
-    // 2. Egg Log Entry
     final eggLogRef = eggLogsCollection.doc();
-    batch.set(eggLogRef, {
-      'producedCount': 0,
-      'soldCount': count,
-      'revenue': calculatedIncome,
-      'timestamp': FieldValue.serverTimestamp(),
-      'loggedBy': loggedBy,
+    final saleTimestamp = _resolveEntryTimestamp(entryDate);
+
+    await _firestore.runTransaction((transaction) async {
+      final invSnap = await transaction.get(inventoryDocRef);
+      int currentTotal = 0;
+      if (invSnap.exists && invSnap.data() != null) {
+        final data = invSnap.data() as Map<String, dynamic>;
+        currentTotal = (data['totalEggs'] as num?)?.toInt() ?? 0;
+      } else {
+        final curSnap = await transaction.get(currentMetricsDocRef);
+        if (curSnap.exists && curSnap.data() != null) {
+          final cData = curSnap.data() as Map<String, dynamic>;
+          currentTotal = (cData['todayEggCount'] as num?)?.toInt() ?? 0;
+        }
+      }
+
+      final newTotal = (currentTotal - count) < 0 ? 0 : (currentTotal - count);
+
+      transaction.set(
+        inventoryDocRef,
+        {
+          'totalEggs': newTotal,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      transaction.set(
+        currentMetricsDocRef,
+        {
+          'todayEggCount': newTotal,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      transaction.set(financeRef, {
+        'type': 'income',
+        'category': 'Eggs',
+        'amount': calculatedIncome,
+        'description': 'Egg Sales ($count eggs @ Rs. ${unitPrice.toStringAsFixed(2)})',
+        'eggQuantity': count,
+        'timestamp': saleTimestamp,
+      });
+
+      transaction.set(eggLogRef, {
+        'producedCount': 0,
+        'soldCount': count,
+        'revenue': calculatedIncome,
+        'timestamp': saleTimestamp,
+        'loggedBy': loggedBy,
+      });
     });
 
-    // 3. Deduct sold quantity from farm_metrics current document so egg inventory remains accurate
-    final metricsDoc = farmMetricsCollection.doc('current');
-    batch.set(
-      metricsDoc,
-      {
-        'todayEggCount': FieldValue.increment(-count),
-        'updatedAt': FieldValue.serverTimestamp(),
-      },
-      SetOptions(merge: true),
-    );
+    return financeRef.id;
+  }
 
-    await batch.commit();
+  // ==================== UNDO / REVERSAL TRANSACTIONS ====================
+  Future<void> undoEggYieldLog(String logId, int producedCount) async {
+    final inventoryDocRef = farmMetricsCollection.doc('inventory');
+    final currentMetricsDocRef = farmMetricsCollection.doc('current');
+    final eggLogRef = eggLogsCollection.doc(logId);
+
+    await _firestore.runTransaction((transaction) async {
+      final invSnap = await transaction.get(inventoryDocRef);
+      int currentTotal = 0;
+      if (invSnap.exists && invSnap.data() != null) {
+        final data = invSnap.data() as Map<String, dynamic>;
+        currentTotal = (data['totalEggs'] as num?)?.toInt() ?? 0;
+      } else {
+        final curSnap = await transaction.get(currentMetricsDocRef);
+        if (curSnap.exists && curSnap.data() != null) {
+          final cData = curSnap.data() as Map<String, dynamic>;
+          currentTotal = (cData['todayEggCount'] as num?)?.toInt() ?? 0;
+        }
+      }
+
+      final newTotal = (currentTotal - producedCount) < 0 ? 0 : (currentTotal - producedCount);
+
+      transaction.set(
+        inventoryDocRef,
+        {
+          'totalEggs': newTotal,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      transaction.set(
+        currentMetricsDocRef,
+        {
+          'todayEggCount': newTotal,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      transaction.delete(eggLogRef);
+    });
+  }
+
+  Future<void> undoFlockLog(String logId, {String? action, int? count}) async {
+    final metricsDoc = farmMetricsCollection.doc('current');
+    final flockLogRef = flockLedgerCollection.doc(logId);
+
+    await _firestore.runTransaction((transaction) async {
+      final flockSnap = await transaction.get(flockLogRef);
+      String act = action ?? 'add';
+      int cnt = count ?? 0;
+
+      if (flockSnap.exists && flockSnap.data() != null) {
+        final data = flockSnap.data() as Map<String, dynamic>;
+        act = data['action']?.toString() ?? act;
+        cnt = (data['count'] as num?)?.toInt() ?? cnt;
+      }
+
+      final metricsSnap = await transaction.get(metricsDoc);
+      int currentHens = 0;
+      if (metricsSnap.exists && metricsSnap.data() != null) {
+        currentHens = (metricsSnap.data() as Map<String, dynamic>)['currentHenCount'] ?? 0;
+      }
+
+      // If original log was 'add', undoing subtracts count; if 'remove', undoing adds count back
+      int newHenCount = act == 'add' ? (currentHens - cnt) : (currentHens + cnt);
+      if (newHenCount < 0) newHenCount = 0;
+
+      transaction.update(metricsDoc, {
+        'currentHenCount': newHenCount,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      transaction.delete(flockLogRef);
+    });
+  }
+
+  Future<void> undoFinanceTransaction(String transactionId, {String? category, int? eggQuantity}) async {
+    final financeDoc = financialLedgerCollection.doc(transactionId);
+    final inventoryDocRef = farmMetricsCollection.doc('inventory');
+    final currentMetricsDocRef = farmMetricsCollection.doc('current');
+
+    await _firestore.runTransaction((transaction) async {
+      final docSnap = await transaction.get(financeDoc);
+      String cat = category ?? '';
+      int eggsToRestore = eggQuantity ?? 0;
+
+      if (docSnap.exists && docSnap.data() != null) {
+        final data = docSnap.data() as Map<String, dynamic>;
+        cat = data['category']?.toString() ?? cat;
+        if (eggsToRestore <= 0) {
+          eggsToRestore = (data['eggQuantity'] as num?)?.toInt() ?? 
+                          (data['eggsSold'] as num?)?.toInt() ?? 0;
+          if (eggsToRestore <= 0 && data['description'] != null) {
+            final match = RegExp(r'\((\d+)\s+eggs').firstMatch(data['description'].toString());
+            if (match != null) {
+              eggsToRestore = int.tryParse(match.group(1)!) ?? 0;
+            }
+          }
+        }
+      }
+
+      if (cat == 'Eggs' && eggsToRestore > 0) {
+        final invSnap = await transaction.get(inventoryDocRef);
+        int currentTotal = 0;
+        if (invSnap.exists && invSnap.data() != null) {
+          final data = invSnap.data() as Map<String, dynamic>;
+          currentTotal = (data['totalEggs'] as num?)?.toInt() ?? 0;
+        } else {
+          final curSnap = await transaction.get(currentMetricsDocRef);
+          if (curSnap.exists && curSnap.data() != null) {
+            final cData = curSnap.data() as Map<String, dynamic>;
+            currentTotal = (cData['todayEggCount'] as num?)?.toInt() ?? 0;
+          }
+        }
+
+        final newTotal = currentTotal + eggsToRestore;
+
+        transaction.set(
+          inventoryDocRef,
+          {
+            'totalEggs': newTotal,
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+
+        transaction.set(
+          currentMetricsDocRef,
+          {
+            'todayEggCount': newTotal,
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+      }
+
+      transaction.delete(financeDoc);
+    });
   }
 
   // ==================== FINANCIAL LEDGER ====================
   Stream<List<FinancialTransaction>> streamTransactions({String? category}) {
-    Query query = financialLedgerCollection.orderBy('timestamp', descending: true).limit(100);
+    Query query;
     if (category != null && category.isNotEmpty && category != 'All') {
-      query = query.where('category', isEqualTo: category);
+      query = financialLedgerCollection.where('category', isEqualTo: category);
+    } else {
+      query = financialLedgerCollection.orderBy('timestamp', descending: true).limit(100);
     }
     return query.snapshots().map((snapshot) {
-      return snapshot.docs.map((doc) {
+      final list = snapshot.docs.map((doc) {
         return FinancialTransaction.fromMap(doc.data() as Map<String, dynamic>, doc.id);
       }).toList();
+      list.sort((a, b) {
+        final aTime = a.timestamp ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bTime = b.timestamp ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return bTime.compareTo(aTime);
+      });
+      return list.take(100).toList();
     });
   }
 
@@ -864,6 +1155,11 @@ class DatabaseService {
       'unitEggPrice': 40.0,
       'updatedAt': FieldValue.serverTimestamp(),
     });
+
+    await farmMetricsCollection.doc('inventory').set({
+      'totalEggs': 0,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
 
   // ==================== CUSTOMER & LOGISTICS ORDERS ====================
