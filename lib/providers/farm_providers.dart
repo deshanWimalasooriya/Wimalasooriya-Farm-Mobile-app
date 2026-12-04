@@ -2,10 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/database_service.dart';
 import '../services/auth_service.dart';
+import '../services/equity_service.dart';
 import '../models/farm_models.dart';
+import '../models/equity_models.dart';
 
 final databaseServiceProvider = Provider<DatabaseService>((ref) {
   return DatabaseService();
+});
+
+final equityServiceProvider = Provider<EquityService>((ref) {
+  return EquityService();
 });
 
 final authServiceProvider = Provider<AuthService>((ref) {
@@ -150,3 +156,46 @@ final dashboardTimeRangeProvider = StateProvider<String>((ref) => 'Weekly');
 
 // Active Navigation Tab Provider (0: Dashboard, 1: Flock, 2: Home, 3: Finance, 4: Menu)
 final activeNavTabProvider = StateProvider<int>((ref) => 2); // Default to Home
+
+// ==================== EQUITY & SHAREHOLDERS PROVIDERS ====================
+final equityConfigStreamProvider = StreamProvider<EquityConfig>((ref) {
+  return ref.watch(equityServiceProvider).streamEquityConfig();
+});
+
+final shareholdersStreamProvider = StreamProvider<List<ShareholderProfile>>((ref) {
+  return ref.watch(equityServiceProvider).streamShareholders();
+});
+
+final shareTransactionsStreamProvider = StreamProvider<List<ShareTransaction>>((ref) {
+  return ref.watch(equityServiceProvider).streamShareTransactions();
+});
+
+final dividendCyclesStreamProvider = StreamProvider<List<DividendCycle>>((ref) {
+  return ref.watch(equityServiceProvider).streamDividendCycles();
+});
+
+final monthlyProfitLogsStreamProvider = StreamProvider<List<MonthlyProfitLog>>((ref) {
+  return ref.watch(equityServiceProvider).streamMonthlyProfitLogs();
+});
+
+final shareholderMonthlyDividendsStreamProvider =
+    StreamProvider.family<List<ShareholderMonthlyDividend>, String>((ref, uid) {
+  return ref.watch(equityServiceProvider).streamShareholderMonthlyDividends(uid);
+});
+
+final shareholderSettlementsStreamProvider =
+    StreamProvider.family<List<DividendSettlement>, String>((ref, uid) {
+  return ref.watch(equityServiceProvider).streamShareholderSettlements(uid);
+});
+
+final allSettlementsStreamProvider = StreamProvider<List<DividendSettlement>>((ref) {
+  return ref.watch(equityServiceProvider).streamAllSettlements();
+});
+
+final cyclePayoutsStreamProvider = StreamProvider.family<List<DividendPayout>, String>((ref, cycleId) {
+  return ref.watch(equityServiceProvider).streamPayoutsForCycle(cycleId);
+});
+
+final shareRequestsStreamProvider = StreamProvider<List<ShareRequest>>((ref) {
+  return ref.watch(equityServiceProvider).streamShareRequests();
+});

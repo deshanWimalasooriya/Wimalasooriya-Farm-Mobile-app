@@ -113,7 +113,12 @@ class _WimalasooriyaFarmAppState extends ConsumerState<WimalasooriyaFarmApp> {
       final userAsync = ref.watch(currentUserStreamProvider);
       homeWidget = userAsync.when(
         data: (user) {
-          if (user.role.toLowerCase().contains('customer')) {
+          final lowerRole = user.role.toLowerCase();
+          if (lowerRole.contains('customer') ||
+              lowerRole.contains('shareholder') ||
+              lowerRole.contains('investor')) {
+            final isShareholder =
+                lowerRole.contains('shareholder') || lowerRole.contains('investor');
             WidgetsBinding.instance.addPostFrameCallback((_) async {
               final p = await SharedPreferences.getInstance();
               await p.setBool('is_logged_in', false);
@@ -128,7 +133,9 @@ class _WimalasooriyaFarmAppState extends ConsumerState<WimalasooriyaFarmApp> {
               if (context.mounted) {
                 AppSnackBar.showError(
                   context,
-                  'Access Denied: Customers must use the Wimalasooriya Farms Customer App.',
+                  isShareholder
+                      ? 'Access Denied: Please use the Wimalasooriya Investors App.'
+                      : 'Access Denied: Customers must use the Wimalasooriya Farms Customer App.',
                 );
               }
             });

@@ -48,3 +48,6 @@ app.*.map.json
 android/key.properties
 *.jks
 *.keystore
+
+# Standalone Shareholder App subproject (portable)
+shareholder_app/

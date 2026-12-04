@@ -208,27 +208,56 @@ class FlockLedgerEntry {
 
 class EggLogEntry {
   final String id;
+  final String type; // 'production' | 'sale' | 'home_usage' | 'breakage'
+  final int count;
   final int producedCount;
+  final int soldCount;
   final int brokenCount;
   final int spoiledCount;
+  final String notes;
   final String loggedBy;
   final DateTime? timestamp;
 
   EggLogEntry({
     required this.id,
+    this.type = 'production',
+    int? count,
     required this.producedCount,
+    this.soldCount = 0,
     this.brokenCount = 0,
     this.spoiledCount = 0,
+    this.notes = '',
     required this.loggedBy,
     this.timestamp,
-  });
+  }) : count = count ??
+            (producedCount > 0
+                ? producedCount
+                : (soldCount > 0 ? soldCount : brokenCount));
+
+  bool get isReduction => type == 'home_usage' || type == 'breakage';
 
   factory EggLogEntry.fromMap(Map<String, dynamic> data, String id) {
+    final prod = (data['producedCount'] as num?)?.toInt() ?? 0;
+    final sold = (data['soldCount'] as num?)?.toInt() ?? 0;
+    final broken = (data['brokenCount'] as num?)?.toInt() ?? 0;
+    final rawType = data['type']?.toString() ?? '';
+    final resolvedType = rawType.isNotEmpty
+        ? rawType
+        : (sold > 0
+            ? 'sale'
+            : (broken > 0 ? 'breakage' : 'production'));
+    final resolvedCount = (data['count'] as num?)?.toInt() ??
+        (prod > 0 ? prod : (sold > 0 ? sold : broken));
+
     return EggLogEntry(
       id: id,
-      producedCount: (data['producedCount'] ?? 0) as int,
-      brokenCount: (data['brokenCount'] ?? 0) as int,
-      spoiledCount: (data['spoiledCount'] ?? 0) as int,
+      type: resolvedType,
+      count: resolvedCount,
+      producedCount: prod,
+      soldCount: sold,
+      brokenCount: broken,
+      spoiledCount: (data['spoiledCount'] as num?)?.toInt() ?? 0,
+      notes: (data['notes'] ?? '').toString(),
       loggedBy: data['loggedBy'] ?? 'Staff',
       timestamp: parseDateTime(data['timestamp']),
     );
@@ -236,9 +265,13 @@ class EggLogEntry {
 
   Map<String, dynamic> toMap() {
     return {
+      'type': type,
+      'count': count,
       'producedCount': producedCount,
+      'soldCount': soldCount,
       'brokenCount': brokenCount,
       'spoiledCount': spoiledCount,
+      'notes': notes,
       'loggedBy': loggedBy,
       'timestamp': FieldValue.serverTimestamp(),
     };

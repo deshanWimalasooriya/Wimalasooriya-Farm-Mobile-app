@@ -121,7 +121,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
       if (!mounted) return;
 
-      if (userRole.toLowerCase().contains('customer')) {
+      if (userRole.toLowerCase().contains('customer') ||
+          userRole.toLowerCase().contains('shareholder') ||
+          userRole.toLowerCase().contains('investor')) {
+        final isShareholder = userRole.toLowerCase().contains('shareholder') ||
+            userRole.toLowerCase().contains('investor');
         final p = await SharedPreferences.getInstance();
         await p.setBool('is_logged_in', false);
         try {
@@ -134,7 +138,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         setState(() => _isLoading = false);
         AppSnackBar.showError(
           context,
-          'Access Denied: Customers must use the Wimalasooriya Farms Customer App.',
+          isShareholder
+              ? 'Access Denied: Please use the Wimalasooriya Investors App.'
+              : 'Access Denied: Customers must use the Wimalasooriya Farms Customer App.',
         );
         return;
       } else {

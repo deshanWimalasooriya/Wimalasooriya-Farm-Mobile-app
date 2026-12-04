@@ -10,8 +10,13 @@ import '../utils/app_snackbar.dart';
 
 class FinanceScreen extends ConsumerStatefulWidget {
   final VoidCallback onOpenNotifications;
+  final VoidCallback? onOpenMenu;
 
-  const FinanceScreen({super.key, required this.onOpenNotifications});
+  const FinanceScreen({
+    super.key,
+    required this.onOpenNotifications,
+    this.onOpenMenu,
+  });
 
   @override
   ConsumerState<FinanceScreen> createState() => _FinanceScreenState();
@@ -707,20 +712,27 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        leading: Center(
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.darkPrimaryGold, width: 1.5),
-            ),
-            child: ClipOval(
-              child: Image.asset(
-                AppAssets.logo,
+        leading: Tooltip(
+          message: 'Open Menu',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onOpenMenu ?? () => Scaffold.maybeOf(context)?.openDrawer(),
+            child: Center(
+              child: Container(
                 width: 40,
                 height: 40,
-                fit: BoxFit.cover,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.darkPrimaryGold, width: 1.5),
+                ),
+                child: ClipOval(
+                  child: Image.asset(
+                    AppAssets.logo,
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.cover,
+                  ),
+                ),
               ),
             ),
           ),

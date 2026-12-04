@@ -11,8 +11,13 @@ import '../services/admin_update_checker_service.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   final VoidCallback onOpenNotifications;
+  final VoidCallback? onOpenMenu;
 
-  const HomeScreen({super.key, required this.onOpenNotifications});
+  const HomeScreen({
+    super.key,
+    required this.onOpenNotifications,
+    this.onOpenMenu,
+  });
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -25,6 +30,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       AdminUpdateCheckerService.checkForUpdate(context);
       ref.read(databaseServiceProvider).ensureEggInventoryInitialized();
+      ref.read(equityServiceProvider).syncShareholderSummary();
     });
   }
 
@@ -319,20 +325,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        leading: Center(
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.darkPrimaryGold, width: 1.5),
-            ),
-            child: ClipOval(
-              child: Image.asset(
-                AppAssets.logo,
+        leading: Tooltip(
+          message: 'Open Menu',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onOpenMenu ?? () => Scaffold.maybeOf(context)?.openDrawer(),
+            child: Center(
+              child: Container(
                 width: 40,
                 height: 40,
-                fit: BoxFit.cover,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.darkPrimaryGold, width: 1.5),
+                ),
+                child: ClipOval(
+                  child: Image.asset(
+                    AppAssets.logo,
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.cover,
+                  ),
+                ),
               ),
             ),
           ),

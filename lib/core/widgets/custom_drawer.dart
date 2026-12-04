@@ -15,6 +15,7 @@ class CustomNavigationDrawer extends ConsumerWidget {
   final VoidCallback? onOpenShops;
   final VoidCallback? onOpenBulkOrders;
   final VoidCallback? onOpenFleet;
+  final VoidCallback? onOpenShareholders;
   final VoidCallback? onLogout;
 
   const CustomNavigationDrawer({
@@ -23,6 +24,7 @@ class CustomNavigationDrawer extends ConsumerWidget {
     this.onOpenShops,
     this.onOpenBulkOrders,
     this.onOpenFleet,
+    this.onOpenShareholders,
     this.onLogout,
   });
 
@@ -38,6 +40,7 @@ class CustomNavigationDrawer extends ConsumerWidget {
     final userRole = (userAsync.value?.role.isNotEmpty == true)
         ? userAsync.value!.role
         : 'Operations';
+    final isAdmin = userRole.toLowerCase().contains('admin');
 
     return Drawer(
       backgroundColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,
@@ -126,6 +129,39 @@ class CustomNavigationDrawer extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 children: [
                   _DrawerTile(
+                    icon: Icons.home_rounded,
+                    label: 'Home Overview',
+                    onTap: () {
+                      Navigator.pop(context);
+                      ref.read(activeNavTabProvider.notifier).state = 2;
+                    },
+                  ),
+                  _DrawerTile(
+                    icon: Icons.grid_view_rounded,
+                    label: 'Analytics Dashboard',
+                    onTap: () {
+                      Navigator.pop(context);
+                      ref.read(activeNavTabProvider.notifier).state = 0;
+                    },
+                  ),
+                  _DrawerTile(
+                    icon: Icons.egg_outlined,
+                    label: 'Flock & Egg Yields',
+                    onTap: () {
+                      Navigator.pop(context);
+                      ref.read(activeNavTabProvider.notifier).state = 1;
+                    },
+                  ),
+                  _DrawerTile(
+                    icon: Icons.monetization_on_outlined,
+                    label: 'Finance & Sales',
+                    onTap: () {
+                      Navigator.pop(context);
+                      ref.read(activeNavTabProvider.notifier).state = 3;
+                    },
+                  ),
+                  const Divider(color: Color(0x18FFFFFF), height: 12),
+                  _DrawerTile(
                     icon: Icons.badge_outlined,
                     label: 'User Profile Details',
                     onTap: () {
@@ -147,6 +183,15 @@ class CustomNavigationDrawer extends ConsumerWidget {
                       );
                     },
                   ),
+                  if (isAdmin)
+                    _DrawerTile(
+                      icon: Icons.pie_chart_outline_rounded,
+                      label: 'Shareholders & Equity',
+                      onTap: () {
+                        Navigator.pop(context);
+                        if (onOpenShareholders != null) onOpenShareholders!();
+                      },
+                    ),
                   _DrawerTile(
                     icon: Icons.groups_outlined,
                     label: 'Team & Labor',

@@ -11,8 +11,13 @@ import '../utils/app_snackbar.dart';
 
 class DashboardScreen extends ConsumerWidget {
   final VoidCallback onOpenNotifications;
+  final VoidCallback? onOpenMenu;
 
-  const DashboardScreen({super.key, required this.onOpenNotifications});
+  const DashboardScreen({
+    super.key,
+    required this.onOpenNotifications,
+    this.onOpenMenu,
+  });
 
   void _showReportDialog(BuildContext context, String currentRange) {
     showModalBottomSheet(
@@ -142,20 +147,27 @@ class DashboardScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        leading: Center(
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.darkPrimaryGold, width: 1.5),
-            ),
-            child: ClipOval(
-              child: Image.asset(
-                AppAssets.logo,
+        leading: Tooltip(
+          message: 'Open Menu',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onOpenMenu ?? () => Scaffold.maybeOf(context)?.openDrawer(),
+            child: Center(
+              child: Container(
                 width: 40,
                 height: 40,
-                fit: BoxFit.cover,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.darkPrimaryGold, width: 1.5),
+                ),
+                child: ClipOval(
+                  child: Image.asset(
+                    AppAssets.logo,
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.cover,
+                  ),
+                ),
               ),
             ),
           ),

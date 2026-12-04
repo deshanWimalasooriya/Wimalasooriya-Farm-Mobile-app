@@ -17,6 +17,7 @@ import 'team_labor_screen.dart';
 import 'bulk_orders_screen.dart';
 import 'fleet_screen.dart';
 import 'admin_shops_screen.dart';
+import 'shareholders_screen.dart';
 
 class MainNavigationShell extends ConsumerStatefulWidget {
   final VoidCallback onLogout;
@@ -270,23 +271,40 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
     final isTablet = screenWidth >= 600;
 
     final pages = [
-      DashboardScreen(onOpenNotifications: () => _showNotificationsSheet(context)),
-      FlockScreen(onOpenNotifications: () => _showNotificationsSheet(context)),
-      HomeScreen(onOpenNotifications: () => _showNotificationsSheet(context)),
-      FinanceScreen(onOpenNotifications: () => _showNotificationsSheet(context)),
+      DashboardScreen(
+        onOpenNotifications: () => _showNotificationsSheet(context),
+        onOpenMenu: _openDrawer,
+      ),
+      FlockScreen(
+        onOpenNotifications: () => _showNotificationsSheet(context),
+        onOpenMenu: _openDrawer,
+      ),
+      HomeScreen(
+        onOpenNotifications: () => _showNotificationsSheet(context),
+        onOpenMenu: _openDrawer,
+      ),
+      FinanceScreen(
+        onOpenNotifications: () => _showNotificationsSheet(context),
+        onOpenMenu: _openDrawer,
+      ),
       // Tab 4 (Menu) triggers drawer, or shows HomeScreen as fallback
-      HomeScreen(onOpenNotifications: () => _showNotificationsSheet(context)),
+      HomeScreen(
+        onOpenNotifications: () => _showNotificationsSheet(context),
+        onOpenMenu: _openDrawer,
+      ),
     ];
 
     if (isTablet) {
       // Tablet Layout: Persistent Left Navigation Rail
       return Scaffold(
         key: _scaffoldKey,
+        drawerEnableOpenDragGesture: true,
         drawer: CustomNavigationDrawer(
           onOpenTeamLabor: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeamLaborScreen())),
           onOpenShops: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminShopsScreen())),
           onOpenBulkOrders: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BulkOrdersScreen())),
           onOpenFleet: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FleetScreen())),
+          onOpenShareholders: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShareholdersScreen())),
           onLogout: widget.onLogout,
         ),
         body: Column(
@@ -379,11 +397,13 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
     // Mobile Layout: Single column with Animated Morphing 5-Tab Bottom Bar
     return Scaffold(
       key: _scaffoldKey,
+      drawerEnableOpenDragGesture: true,
       drawer: CustomNavigationDrawer(
         onOpenTeamLabor: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeamLaborScreen())),
         onOpenShops: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminShopsScreen())),
         onOpenBulkOrders: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BulkOrdersScreen())),
         onOpenFleet: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FleetScreen())),
+        onOpenShareholders: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShareholdersScreen())),
         onLogout: widget.onLogout,
       ),
       body: Column(

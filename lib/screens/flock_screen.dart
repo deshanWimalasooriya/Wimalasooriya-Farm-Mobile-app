@@ -10,8 +10,13 @@ import '../utils/app_snackbar.dart';
 
 class FlockScreen extends ConsumerStatefulWidget {
   final VoidCallback onOpenNotifications;
+  final VoidCallback? onOpenMenu;
 
-  const FlockScreen({super.key, required this.onOpenNotifications});
+  const FlockScreen({
+    super.key,
+    required this.onOpenNotifications,
+    this.onOpenMenu,
+  });
 
   @override
   ConsumerState<FlockScreen> createState() => _FlockScreenState();
@@ -31,10 +36,19 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
   final TextEditingController _eggYieldController = TextEditingController(text: '500');
   DateTime _selectedEggDate = DateTime.now();
 
+  // Home Usage & Breaked Eggs Reduction State
+  String _reductionType = 'home_usage'; // 'home_usage' | 'breakage'
+  final TextEditingController _reductionCountController = TextEditingController();
+  final TextEditingController _reductionNotesController = TextEditingController();
+  DateTime _selectedReductionDate = DateTime.now();
+  bool _isSubmittingReduction = false;
+
   @override
   void dispose() {
     _henDeltaController.dispose();
     _eggYieldController.dispose();
+    _reductionCountController.dispose();
+    _reductionNotesController.dispose();
     super.dispose();
   }
 
@@ -186,20 +200,27 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        leading: Center(
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.darkPrimaryGold, width: 1.5),
-            ),
-            child: ClipOval(
-              child: Image.asset(
-                AppAssets.logo,
+        leading: Tooltip(
+          message: 'Open Menu',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onOpenMenu ?? () => Scaffold.maybeOf(context)?.openDrawer(),
+            child: Center(
+              child: Container(
                 width: 40,
                 height: 40,
-                fit: BoxFit.cover,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.darkPrimaryGold, width: 1.5),
+                ),
+                child: ClipOval(
+                  child: Image.asset(
+                    AppAssets.logo,
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.cover,
+                  ),
+                ),
               ),
             ),
           ),
@@ -293,6 +314,8 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
               _buildLiveEggStockBanner(totalEggs, formatter, isDark),
               const SizedBox(height: 20),
               _buildEggYieldsSubTab(isDark, formatter),
+              const SizedBox(height: 20),
+              _buildEggReductionCard(isDark, totalEggs, formatter),
               const SizedBox(height: 20),
               _buildRecentEggYieldActivityCard(eggLogsAsync, isDark, formatter),
             ],
@@ -1084,6 +1107,452 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
     );
   }
 
+  Widget _buildEggReductionCard(
+    bool isDark,
+    int availableEggs,
+    NumberFormat formatter,
+  ) {
+    final isHome = _reductionType == 'home_usage';
+    final accentColor = isHome ? const Color(0xFFF59E0B) : const Color(0xFFEF4444);
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkCardSurface : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder,
+          width: 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isHome ? Icons.home_outlined : Icons.heart_broken_outlined,
+                color: accentColor,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'HOME EGG USAGE & BREAKED EGGS',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => setState(() => _reductionType = 'home_usage'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                    decoration: BoxDecoration(
+                      color: isHome
+                          ? const Color(0xFFF59E0B).withValues(alpha: 0.18)
+                          : (isDark ? const Color(0xFF0B1B3D) : const Color(0xFFF1F5F9)),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isHome
+                            ? const Color(0xFFF59E0B)
+                            : (isDark ? Colors.white24 : AppColors.lightCardBorder),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.home_rounded,
+                          size: 16,
+                          color: isHome
+                              ? const Color(0xFFF59E0B)
+                              : (isDark ? Colors.white60 : Colors.black54),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Home Usage',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: isHome
+                                  ? const Color(0xFFF59E0B)
+                                  : (isDark ? Colors.white70 : AppColors.lightNavy),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => setState(() => _reductionType = 'breakage'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                    decoration: BoxDecoration(
+                      color: !isHome
+                          ? const Color(0xFFEF4444).withValues(alpha: 0.18)
+                          : (isDark ? const Color(0xFF0B1B3D) : const Color(0xFFF1F5F9)),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: !isHome
+                            ? const Color(0xFFEF4444)
+                            : (isDark ? Colors.white24 : AppColors.lightCardBorder),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.broken_image_outlined,
+                          size: 16,
+                          color: !isHome
+                              ? const Color(0xFFEF4444)
+                              : (isDark ? Colors.white60 : Colors.black54),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Breaked Eggs',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: !isHome
+                                  ? const Color(0xFFEF4444)
+                                  : (isDark ? Colors.white70 : AppColors.lightNavy),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _reductionCountController,
+            keyboardType: TextInputType.number,
+            style: const TextStyle(
+              color: Color(0xFF0F172A),
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+            ),
+            decoration: InputDecoration(
+              labelText: isHome ? 'Home Usage Quantity (Eggs)' : 'Breaked Eggs Quantity',
+              labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+              prefixIcon: Icon(Icons.numbers_rounded, color: accentColor, size: 20),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _reductionNotesController,
+            style: const TextStyle(
+              color: Color(0xFF0F172A),
+              fontWeight: FontWeight.w500,
+              fontSize: 13,
+            ),
+            decoration: const InputDecoration(
+              labelText: 'Optional Note (e.g. family use, tray drop)',
+              labelStyle: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+              prefixIcon: Icon(Icons.notes_rounded, color: Color(0xFF64748B), size: 20),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Builder(
+            builder: (dateCtx) {
+              final now = DateTime.now();
+              final isToday = _selectedReductionDate.year == now.year &&
+                  _selectedReductionDate.month == now.month &&
+                  _selectedReductionDate.day == now.day;
+              final dateLabel = isToday
+                  ? 'Date: Today (${DateFormat('MMM d, yyyy').format(_selectedReductionDate)})'
+                  : 'Date: ${DateFormat('MMM d, yyyy').format(_selectedReductionDate)}';
+
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isToday
+                        ? (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1))
+                        : AppColors.darkPrimaryGold,
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    InkWell(
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: dateCtx,
+                          initialDate: _selectedReductionDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now(),
+                        );
+                        if (picked != null) {
+                          setState(() => _selectedReductionDate = picked);
+                        }
+                      },
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.calendar_month_rounded,
+                            size: 18,
+                            color: isToday
+                                ? (isDark ? Colors.white70 : Colors.black54)
+                                : AppColors.darkPrimaryGold,
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: dateCtx,
+                            initialDate: _selectedReductionDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime.now(),
+                          );
+                          if (picked != null) {
+                            setState(() => _selectedReductionDate = picked);
+                          }
+                        },
+                        child: Text(
+                          dateLabel,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: isToday ? FontWeight.normal : FontWeight.bold,
+                            color: isToday
+                                ? (isDark ? Colors.white70 : const Color(0xFF475569))
+                                : AppColors.darkPrimaryGold,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    if (!isToday) ...[
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () =>
+                            setState(() => _selectedReductionDate = DateTime.now()),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.darkPrimaryGold.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: AppColors.darkPrimaryGold,
+                              width: 0.8,
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.replay_rounded,
+                                  size: 13, color: AppColors.darkPrimaryGold),
+                              SizedBox(width: 4),
+                              Text(
+                                'Reset',
+                                style: TextStyle(
+                                  color: AppColors.darkPrimaryGold,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: accentColor,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: _isSubmittingReduction
+                  ? null
+                  : () async {
+                      final count =
+                          int.tryParse(_reductionCountController.text.trim()) ?? 0;
+                      if (count <= 0) {
+                        AppSnackBar.showError(
+                          context,
+                          'Please enter a valid egg quantity (> 0).',
+                        );
+                        return;
+                      }
+                      if (count > availableEggs) {
+                        AppSnackBar.showError(
+                          context,
+                          'Insufficient stock: only ${formatter.format(availableEggs)} eggs available.',
+                        );
+                        return;
+                      }
+
+                      final reasonLabel = isHome ? 'Home Usage' : 'Breaked Eggs';
+                      final now = DateTime.now();
+                      final isToday = _selectedReductionDate.year == now.year &&
+                          _selectedReductionDate.month == now.month &&
+                          _selectedReductionDate.day == now.day;
+                      final dateText = isToday
+                          ? 'today'
+                          : DateFormat('MMM d, yyyy').format(_selectedReductionDate);
+
+                      final confirm = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          backgroundColor: const Color(0xFF16264C),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20)),
+                          title: Row(
+                            children: [
+                              Icon(
+                                isHome
+                                    ? Icons.home_rounded
+                                    : Icons.broken_image_outlined,
+                                color: accentColor,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Confirm $reasonLabel',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          content: Text(
+                            'Deduct ${formatter.format(count)} eggs ($reasonLabel) on $dateText from live egg stock?',
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Cancel',
+                                  style: TextStyle(color: Colors.white60)),
+                            ),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: accentColor,
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('CONFIRM',
+                                  style: TextStyle(fontWeight: FontWeight.bold)),
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (confirm != true) return;
+                      if (!mounted) return;
+
+                      setState(() => _isSubmittingReduction = true);
+                      try {
+                        final db = ref.read(databaseServiceProvider);
+                        final userName =
+                            ref.read(currentUserStreamProvider).value?.name ??
+                                'Admin';
+                        final newLogId = await db.logEggReduction(
+                          reasonType: _reductionType,
+                          count: count,
+                          notes: _reductionNotesController.text,
+                          entryDate: _selectedReductionDate,
+                          loggedBy: '$userName ($reasonLabel)',
+                        );
+                        if (!mounted) return;
+                        _reductionCountController.clear();
+                        _reductionNotesController.clear();
+                        setState(() {
+                          _selectedReductionDate = DateTime.now();
+                        });
+                        AppSnackBar.showSuccessWithUndo(
+                          context,
+                          'Recorded $count $reasonLabel on $dateText.',
+                          onUndo: () async {
+                            try {
+                              await db.undoEggReductionLog(newLogId, count);
+                              if (!mounted) return;
+                              AppSnackBar.showSuccess(
+                                context,
+                                'Undone: Restored $count eggs to stock.',
+                              );
+                            } catch (err) {
+                              if (!mounted) return;
+                              AppSnackBar.showError(context, 'Notice: $err');
+                            }
+                          },
+                        );
+                      } catch (e) {
+                        if (mounted) {
+                          AppSnackBar.showError(
+                            context,
+                            e.toString().replaceAll('Exception:', '').trim(),
+                          );
+                        }
+                      } finally {
+                        if (mounted) {
+                          setState(() => _isSubmittingReduction = false);
+                        }
+                      }
+                    },
+              icon: const Icon(Icons.remove_circle_outline_rounded, size: 18),
+              label: Text(
+                _isSubmittingReduction
+                    ? 'RECORDING...'
+                    : 'RECORD EGG REDUCTION',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildRecentEggYieldActivityCard(
     AsyncValue<List<EggLogEntry>> asyncLogs,
     bool isDark,
@@ -1138,6 +1607,38 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
                       ? DateFormat('MMM d, hh:mm a').format(entry.timestamp!)
                       : 'Today';
 
+                  final isHomeUsage = entry.type == 'home_usage';
+                  final isBreakage = entry.type == 'breakage';
+                  final isSale = entry.type == 'sale' || entry.soldCount > 0;
+                  final displayCount = entry.isReduction
+                      ? entry.count
+                      : (isSale ? entry.soldCount : entry.producedCount);
+
+                  Color badgeColor = AppColors.darkPrimaryGold;
+                  IconData iconData = Icons.egg_outlined;
+                  String prefixSign = '+';
+                  String typeLabel = 'Eggs';
+
+                  if (isHomeUsage) {
+                    badgeColor = const Color(0xFFF59E0B);
+                    iconData = Icons.home_rounded;
+                    prefixSign = '-';
+                    typeLabel = 'Home Usage';
+                  } else if (isBreakage) {
+                    badgeColor = const Color(0xFFEF4444);
+                    iconData = Icons.broken_image_outlined;
+                    prefixSign = '-';
+                    typeLabel = 'Breaked Eggs';
+                  } else if (isSale) {
+                    badgeColor = const Color(0xFF38BDF8);
+                    iconData = Icons.sell_outlined;
+                    prefixSign = '-';
+                    typeLabel = 'Eggs Sold';
+                  }
+
+                  final noteSuffix =
+                      entry.notes.isNotEmpty ? ' • ${entry.notes}' : '';
+
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8.0),
                     child: Row(
@@ -1145,34 +1646,26 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
                         Container(
                           width: 32,
                           height: 32,
-                          decoration: const BoxDecoration(
-                            color: Color(0x33D4AF37),
+                          decoration: BoxDecoration(
+                            color: badgeColor.withValues(alpha: 0.18),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
-                            Icons.egg_outlined,
-                            color: AppColors.darkPrimaryGold,
+                          child: Icon(
+                            iconData,
+                            color: badgeColor,
                             size: 18,
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: RichText(
-                            text: TextSpan(
-                              style: TextStyle(fontSize: 14, color: isDark ? Colors.white : Colors.black87),
-                              children: [
-                                TextSpan(
-                                  text: '+ ${formatter.format(entry.producedCount)} Eggs ',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.darkPrimaryGold,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: '| ${entry.loggedBy.isNotEmpty ? entry.loggedBy : 'Collection'}',
-                                  style: TextStyle(color: isDark ? const Color(0xFFCBD5E1) : Colors.black54),
-                                ),
-                              ],
+                          child: Text(
+                            '$prefixSign ${formatter.format(displayCount)} $typeLabel | ${entry.loggedBy.isNotEmpty ? entry.loggedBy : 'Collection'}$noteSuffix',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.white : Colors.black87,
                             ),
                           ),
                         ),
@@ -1188,10 +1681,10 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
                         ),
                         const SizedBox(width: 6),
                         IconButton(
-                          icon: const Icon(Icons.undo_rounded, size: 18, color: AppColors.darkPrimaryGold),
+                          icon: Icon(Icons.undo_rounded, size: 18, color: badgeColor),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
-                          tooltip: 'Undo Egg Yield',
+                          tooltip: entry.isReduction ? 'Undo Egg Reduction' : 'Undo Egg Yield',
                           onPressed: () => _confirmUndoEggLog(entry, formatter, timeStr),
                         ),
                       ],
@@ -1354,19 +1847,27 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
   }
 
   Future<void> _confirmUndoEggLog(EggLogEntry entry, NumberFormat formatter, String timeStr) async {
+    final isReduction = entry.isReduction || entry.type == 'sale' || entry.soldCount > 0;
+    final targetCount = isReduction ? entry.count : entry.producedCount;
+    final label = entry.type == 'home_usage'
+        ? 'Home Usage'
+        : (entry.type == 'breakage'
+            ? 'Breaked Eggs'
+            : (entry.type == 'sale' || entry.soldCount > 0 ? 'Egg Sale' : 'Egg Yield'));
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF16264C),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.undo_rounded, color: AppColors.darkPrimaryGold),
-            SizedBox(width: 10),
+            const Icon(Icons.undo_rounded, color: AppColors.darkPrimaryGold),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Confirm Undo Egg Yield',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                'Confirm Undo $label',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
                 overflow: TextOverflow.ellipsis,
                 maxLines: 1,
               ),
@@ -1374,7 +1875,9 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
           ],
         ),
         content: Text(
-          'Undo +${formatter.format(entry.producedCount)} Eggs collected on $timeStr?\n\nThis will remove the log and deduct ${formatter.format(entry.producedCount)} eggs from the system\'s live egg stock.',
+          isReduction
+              ? 'Undo -${formatter.format(targetCount)} Eggs ($label) logged on $timeStr?\n\nThis will remove the log and restore +${formatter.format(targetCount)} eggs back into live egg stock.'
+              : 'Undo +${formatter.format(targetCount)} Eggs collected on $timeStr?\n\nThis will remove the log and deduct ${formatter.format(targetCount)} eggs from the system\'s live egg stock.',
           style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
         ),
         actions: [
@@ -1398,11 +1901,13 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
 
     try {
       final db = ref.read(databaseServiceProvider);
-      await db.undoEggYieldLog(entry.id, entry.producedCount);
+      await db.undoEggYieldLog(entry.id, targetCount);
       if (mounted) {
         AppSnackBar.showSuccess(
           context,
-          'Undone: Deducted ${formatter.format(entry.producedCount)} eggs and removed log.',
+          isReduction
+              ? 'Undone: Restored ${formatter.format(targetCount)} eggs and removed log.'
+              : 'Undone: Deducted ${formatter.format(targetCount)} eggs and removed log.',
         );
       }
     } catch (e) {

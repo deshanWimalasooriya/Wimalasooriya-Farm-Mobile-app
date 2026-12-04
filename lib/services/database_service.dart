@@ -339,11 +339,94 @@ class DatabaseService {
       );
 
       transaction.set(eggLogRef, {
+        'type': 'production',
+        'count': producedCount,
         'producedCount': producedCount,
         'soldCount': 0,
         'revenue': 0.0,
         'timestamp': logTimestamp,
         'loggedBy': loggedBy,
+      });
+    });
+
+    return eggLogRef.id;
+  }
+
+  Future<String> logEggReduction({
+    required String reasonType, // 'home_usage' | 'breakage'
+    required int count,
+    String? notes,
+    DateTime? entryDate,
+    String? loggedBy,
+  }) async {
+    if (count <= 0) {
+      throw Exception('Quantity must be greater than zero.');
+    }
+    if (reasonType != 'home_usage' && reasonType != 'breakage') {
+      throw Exception('Invalid egg reduction reason: $reasonType');
+    }
+
+    final inventoryDocRef = farmMetricsCollection.doc('inventory');
+    final currentMetricsDocRef = farmMetricsCollection.doc('current');
+    final eggLogRef = eggLogsCollection.doc();
+    final logTimestamp = _resolveEntryTimestamp(entryDate);
+    final cleanNotes = notes?.trim() ?? '';
+    final actor = (loggedBy != null && loggedBy.trim().isNotEmpty)
+        ? loggedBy.trim()
+        : (reasonType == 'home_usage' ? 'Home Usage' : 'Breaked Eggs');
+
+    await _firestore.runTransaction((transaction) async {
+      final invSnap = await transaction.get(inventoryDocRef);
+      int currentTotal = 0;
+      if (invSnap.exists && invSnap.data() != null) {
+        final data = invSnap.data() as Map<String, dynamic>;
+        currentTotal = (data['totalEggs'] as num?)?.toInt() ?? 0;
+      } else {
+        final curSnap = await transaction.get(currentMetricsDocRef);
+        if (curSnap.exists && curSnap.data() != null) {
+          final cData = curSnap.data() as Map<String, dynamic>;
+          currentTotal = (cData['todayEggCount'] as num?)?.toInt() ?? 0;
+        }
+      }
+
+      if (currentTotal < count) {
+        throw Exception(
+          'Insufficient egg stock: only $currentTotal eggs available to deduct $count eggs.',
+        );
+      }
+
+      final newTotal = (currentTotal - count) < 0 ? 0 : (currentTotal - count);
+
+      transaction.set(
+        inventoryDocRef,
+        {
+          'totalEggs': newTotal,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      transaction.set(
+        currentMetricsDocRef,
+        {
+          'todayEggCount': newTotal,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      transaction.set(eggLogRef, {
+        'type': reasonType,
+        'count': count,
+        'notes': cleanNotes,
+        'producedCount': 0,
+        'soldCount': 0,
+        'brokenCount': reasonType == 'breakage' ? count : 0,
+        'spoiledCount': 0,
+        'homeUsageCount': reasonType == 'home_usage' ? count : 0,
+        'revenue': 0.0,
+        'timestamp': logTimestamp,
+        'loggedBy': actor,
       });
     });
 
@@ -419,6 +502,10 @@ class DatabaseService {
   }
 
   // ==================== UNDO / REVERSAL TRANSACTIONS ====================
+  Future<void> undoEggReductionLog(String logId, int count) async {
+    await undoEggYieldLog(logId, count);
+  }
+
   Future<void> undoEggYieldLog(String logId, int producedCount) async {
     final inventoryDocRef = farmMetricsCollection.doc('inventory');
     final currentMetricsDocRef = farmMetricsCollection.doc('current');
@@ -426,6 +513,7 @@ class DatabaseService {
 
     await _firestore.runTransaction((transaction) async {
       final invSnap = await transaction.get(inventoryDocRef);
+      final logSnap = await transaction.get(eggLogRef);
       int currentTotal = 0;
       if (invSnap.exists && invSnap.data() != null) {
         final data = invSnap.data() as Map<String, dynamic>;
@@ -438,7 +526,25 @@ class DatabaseService {
         }
       }
 
-      final newTotal = (currentTotal - producedCount) < 0 ? 0 : (currentTotal - producedCount);
+      int newTotal;
+      if (logSnap.exists && logSnap.data() != null) {
+        final logData = logSnap.data() as Map<String, dynamic>;
+        final logType = logData['type']?.toString() ?? '';
+        final logCount = (logData['count'] as num?)?.toInt() ?? producedCount;
+        final logProd = (logData['producedCount'] as num?)?.toInt() ?? producedCount;
+        final logSold = (logData['soldCount'] as num?)?.toInt() ?? 0;
+
+        if (logType == 'home_usage' || logType == 'breakage' || logType == 'sale' || logSold > 0) {
+          // Undoing a reduction or sale adds eggs back into stock
+          newTotal = currentTotal + logCount;
+        } else {
+          // Undoing an egg production log deducts the produced eggs
+          final deducted = logProd > 0 ? logProd : producedCount;
+          newTotal = (currentTotal - deducted) < 0 ? 0 : (currentTotal - deducted);
+        }
+      } else {
+        newTotal = (currentTotal - producedCount) < 0 ? 0 : (currentTotal - producedCount);
+      }
 
       transaction.set(
         inventoryDocRef,
