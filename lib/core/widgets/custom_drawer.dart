@@ -5,9 +5,10 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../constants/app_assets.dart';
 import '../theme/app_colors.dart';
 import '../../providers/farm_providers.dart';
+import '../../screens/activity_log_screen.dart';
+import '../../screens/support_chat_screen.dart';
 import '../../screens/user_profile_screen.dart';
 import '../../screens/admin_panel_screen.dart';
-import '../../utils/app_snackbar.dart';
 
 class CustomNavigationDrawer extends ConsumerWidget {
   final VoidCallback? onOpenTeamLabor;
@@ -30,6 +31,7 @@ class CustomNavigationDrawer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final userAsync = ref.watch(currentUserStreamProvider);
+    final unreadSupportCount = ref.watch(supportUnreadCountProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final userName = (userAsync.value?.name.isNotEmpty == true)
@@ -224,23 +226,45 @@ class CustomNavigationDrawer extends ConsumerWidget {
                   ),
                   _DrawerTile(
                     icon: Icons.chat_bubble_outline_rounded,
-                    label: 'Internal Support Chat',
+                    label: 'Support Chat',
+                    trailing: unreadSupportCount > 0
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEF4444),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '$unreadSupportCount',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          )
+                        : null,
                     onTap: () {
                       Navigator.pop(context);
-                      AppSnackBar.showInfo(
+                      Navigator.push(
                         context,
-                        'Support Chat: Connected to Farm Fleet & Dispatch',
+                        MaterialPageRoute(
+                          builder: (_) => const SupportChatInboxScreen(),
+                        ),
                       );
                     },
                   ),
                   _DrawerTile(
                     icon: Icons.fact_check_outlined,
-                    label: 'Activity Log',
+                    label: 'Activity Logs',
                     onTap: () {
                       Navigator.pop(context);
-                      AppSnackBar.showInfo(
+                      Navigator.push(
                         context,
-                        'Activity Log: Real-time Firestore server timestamps active',
+                        MaterialPageRoute(
+                          builder: (_) => const ActivityLogScreen(),
+                        ),
                       );
                     },
                   ),
@@ -323,11 +347,13 @@ class CustomNavigationDrawer extends ConsumerWidget {
 class _DrawerTile extends StatelessWidget {
   final IconData icon;
   final String label;
+  final Widget? trailing;
   final VoidCallback onTap;
 
   const _DrawerTile({
     required this.icon,
     required this.label,
+    this.trailing,
     required this.onTap,
   });
 
@@ -343,6 +369,7 @@ class _DrawerTile extends StatelessWidget {
           color: Colors.white,
         ),
       ),
+      trailing: trailing,
       onTap: onTap,
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),

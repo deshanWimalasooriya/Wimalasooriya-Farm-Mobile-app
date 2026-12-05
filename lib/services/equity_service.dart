@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import '../firebase_options.dart';
 import '../models/equity_models.dart';
+import 'activity_log_service.dart';
 
 class EquityService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -315,6 +317,23 @@ class EquityService {
         'timestamp': FieldValue.serverTimestamp(),
       });
     });
+
+    unawaited(
+      ActivityLogService.log(
+        action: 'equity_config_updated',
+        category: 'Equity',
+        title: 'Equity Settings Updated',
+        description:
+            'Valuation: LKR ${companyValuationLkr.toStringAsFixed(0)} • Pool: ${investorPoolPercent.toStringAsFixed(1)}% • Share: LKR ${sharePriceLkr.toStringAsFixed(0)}',
+        targetId: 'equity',
+        metadata: {
+          'companyValuationLkr': companyValuationLkr,
+          'investorPoolPercent': investorPoolPercent,
+          'sharePriceLkr': sharePriceLkr,
+          'minDividendPayoutLkr': minDividendPayoutLkr,
+        },
+      ),
+    );
   }
 
   Future<void> syncShareholderSummary() async {
@@ -566,6 +585,18 @@ class EquityService {
         } catch (_) {}
         rethrow;
       }
+
+      unawaited(
+        ActivityLogService.log(
+          action: 'shareholder_added',
+          category: 'Equity',
+          title: 'Shareholder Registered',
+          description:
+              'Added $cleanName with $initialShares shares (Cert: $cert)',
+          targetId: uid,
+          metadata: {'uid': uid, 'shares': initialShares, 'certificateNo': cert},
+        ),
+      );
 
       return uid;
     } finally {
@@ -1287,6 +1318,22 @@ class EquityService {
     });
 
     await syncShareholderSummary();
+
+    unawaited(
+      ActivityLogService.log(
+        action: 'quarterly_dividend_confirmed',
+        category: 'Equity',
+        title: 'Quarterly Dividend Distributed ($qKey)',
+        description:
+            'Confirmed $periodLabel profit: LKR ${confirmedProfit.toStringAsFixed(2)}',
+        targetId: qKey,
+        metadata: {
+          'periodKey': qKey,
+          'confirmedProfit': confirmedProfit,
+          'systemProfit': systemProfit,
+        },
+      ),
+    );
   }
 
   // ==================== YEAR-END MANUAL BANK PAYOUT SETTLEMENT ====================

@@ -3,11 +3,16 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../services/database_service.dart';
 import '../services/auth_service.dart';
 import '../services/equity_service.dart';
+import '../services/support_chat_service.dart';
 import '../models/farm_models.dart';
 import '../models/equity_models.dart';
 
 final databaseServiceProvider = Provider<DatabaseService>((ref) {
   return DatabaseService();
+});
+
+final supportChatServiceProvider = Provider<SupportChatService>((ref) {
+  return SupportChatService();
 });
 
 final equityServiceProvider = Provider<EquityService>((ref) {
@@ -226,4 +231,23 @@ final cyclePayoutsStreamProvider = StreamProvider.family<List<DividendPayout>, S
 
 final shareRequestsStreamProvider = StreamProvider<List<ShareRequest>>((ref) {
   return ref.watch(equityServiceProvider).streamShareRequests();
+});
+
+// ==================== SUPPORT CHAT PROVIDERS ====================
+final supportChatsStreamProvider = StreamProvider<List<SupportChat>>((ref) {
+  return ref.watch(supportChatServiceProvider).streamSupportChats();
+});
+
+final supportUnreadCountProvider = Provider<int>((ref) {
+  final chats = ref.watch(supportChatsStreamProvider).value ?? [];
+  int total = 0;
+  for (final c in chats) {
+    if (c.unreadByAdmin > 0) total += c.unreadByAdmin;
+  }
+  return total;
+});
+
+final supportMessagesStreamProvider =
+    StreamProvider.family<List<SupportMessage>, String>((ref, chatId) {
+  return ref.watch(supportChatServiceProvider).streamMessages(chatId);
 });

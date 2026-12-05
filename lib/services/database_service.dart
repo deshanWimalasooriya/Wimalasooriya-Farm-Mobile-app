@@ -1,7 +1,8 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
+import 'activity_log_service.dart';
 import 'auth_service.dart';
 import '../models/farm_models.dart';
 
@@ -155,6 +156,18 @@ class DatabaseService {
     );
 
     await batch.commit();
+    unawaited(
+      ActivityLogService.log(
+        action: action == 'add' ? 'flock_added' : 'flock_removed',
+        category: 'Flock',
+        title: action == 'add' ? 'Flock Added' : 'Flock Reduced',
+        description:
+            '${action == 'add' ? '+' : '-'}$count hens ($reason)',
+        targetId: newEntryRef.id,
+        metadata: {'action': action, 'count': count, 'reason': reason},
+        performedByNameOverride: loggedBy,
+      ),
+    );
     return newEntryRef.id;
   }
 
@@ -181,6 +194,16 @@ class DatabaseService {
     );
 
     await batch.commit();
+    unawaited(
+      ActivityLogService.log(
+        action: 'flock_reset',
+        category: 'Flock',
+        title: 'Flock Count Reset to 0',
+        description: 'Live flock count reset to 0',
+        targetId: newEntryRef.id,
+        performedByNameOverride: loggedBy,
+      ),
+    );
   }
 
   Stream<List<FlockLedgerEntry>> streamFlockLedger() {
@@ -350,6 +373,18 @@ class DatabaseService {
       });
     });
 
+    unawaited(
+      ActivityLogService.log(
+        action: 'egg_yield_logged',
+        category: 'Flock',
+        title: 'Egg Yield Logged',
+        description: 'Added $producedCount eggs to live inventory',
+        targetId: eggLogRef.id,
+        metadata: {'producedCount': producedCount},
+        performedByNameOverride: loggedBy,
+      ),
+    );
+
     return eggLogRef.id;
   }
 
@@ -431,6 +466,27 @@ class DatabaseService {
       });
     });
 
+    unawaited(
+      ActivityLogService.log(
+        action: reasonType == 'home_usage'
+            ? 'egg_home_usage_logged'
+            : 'egg_breakage_logged',
+        category: 'Flock',
+        title: reasonType == 'home_usage'
+            ? 'Home Egg Usage Logged'
+            : 'Breaked Eggs Logged',
+        description:
+            'Deducted $count eggs (${reasonType == 'home_usage' ? 'Home Usage' : 'Breakage'})${cleanNotes.isNotEmpty ? ' — $cleanNotes' : ''}',
+        targetId: eggLogRef.id,
+        metadata: {
+          'reasonType': reasonType,
+          'count': count,
+          if (cleanNotes.isNotEmpty) 'notes': cleanNotes,
+        },
+        performedByNameOverride: actor,
+      ),
+    );
+
     return eggLogRef.id;
   }
 
@@ -503,6 +559,25 @@ class DatabaseService {
       });
     });
 
+    unawaited(
+      ActivityLogService.log(
+        action: 'egg_sale_recorded',
+        category: 'Finance',
+        title: 'Egg Sale Recorded',
+        description:
+            'Sold $count eggs @ Rs. ${unitPrice.toStringAsFixed(2)} (Rs. ${calculatedIncome.toStringAsFixed(2)})${trimmedDescription.isNotEmpty ? ' — $trimmedDescription' : ''}',
+        targetId: financeRef.id,
+        metadata: {
+          'count': count,
+          'unitPrice': unitPrice,
+          'amount': calculatedIncome,
+          if (trimmedDescription.isNotEmpty)
+            'saleDescription': trimmedDescription,
+        },
+        performedByNameOverride: loggedBy,
+      ),
+    );
+
     return financeRef.id;
   }
 
@@ -571,6 +646,17 @@ class DatabaseService {
 
       transaction.delete(eggLogRef);
     });
+
+    unawaited(
+      ActivityLogService.log(
+        action: 'egg_log_undone',
+        category: 'Flock',
+        title: 'Egg Log Reversed (Undo)',
+        description: 'Undid egg log entry ($producedCount eggs)',
+        targetId: logId,
+        metadata: {'logId': logId, 'count': producedCount},
+      ),
+    );
   }
 
   Future<void> undoFlockLog(String logId, {String? action, int? count}) async {
@@ -604,6 +690,17 @@ class DatabaseService {
       });
       transaction.delete(flockLogRef);
     });
+
+    unawaited(
+      ActivityLogService.log(
+        action: 'flock_log_undone',
+        category: 'Flock',
+        title: 'Flock Entry Reversed (Undo)',
+        description: 'Undid flock log entry (${action ?? 'entry'} ${count ?? 0} hens)',
+        targetId: logId,
+        metadata: {'logId': logId, 'action': ?action, 'count': ?count},
+      ),
+    );
   }
 
   Future<void> undoFinanceTransaction(String transactionId, {String? category, int? eggQuantity}) async {
@@ -668,6 +765,22 @@ class DatabaseService {
 
       transaction.delete(financeDoc);
     });
+
+    unawaited(
+      ActivityLogService.log(
+        action: 'finance_transaction_undone',
+        category: 'Finance',
+        title: 'Finance Transaction Undone',
+        description:
+            'Reversed ${category ?? 'Finance'} entry${eggQuantity != null && eggQuantity > 0 ? ' (restored $eggQuantity eggs)' : ''}',
+        targetId: transactionId,
+        metadata: {
+          'transactionId': transactionId,
+          'category': ?category,
+          'eggQuantity': ?eggQuantity,
+        },
+      ),
+    );
   }
 
   // ==================== FINANCIAL LEDGER ====================
@@ -697,13 +810,23 @@ class DatabaseService {
     required double amount,
     required String description,
   }) async {
-    await financialLedgerCollection.add({
+    final ref = await financialLedgerCollection.add({
       'type': type,
       'category': category,
       'amount': amount,
       'description': description,
       'timestamp': FieldValue.serverTimestamp(),
     });
+    unawaited(
+      ActivityLogService.log(
+        action: 'finance_transaction_added',
+        category: 'Finance',
+        title: type == 'income' ? 'Income Recorded' : 'Expense Recorded',
+        description: '$category: Rs. ${amount.toStringAsFixed(2)} — $description',
+        targetId: ref.id,
+        metadata: {'type': type, 'category': category, 'amount': amount},
+      ),
+    );
   }
 
   Future<void> recordMaintenanceExpense({
@@ -711,13 +834,24 @@ class DatabaseService {
     required double cost,
     required String notes,
   }) async {
-    await financialLedgerCollection.add({
+    final desc = notes.isNotEmpty ? '$title ($notes)' : title;
+    final ref = await financialLedgerCollection.add({
       'type': 'expense',
       'category': 'Maintenance',
       'amount': cost,
-      'description': notes.isNotEmpty ? '$title ($notes)' : title,
+      'description': desc,
       'timestamp': FieldValue.serverTimestamp(),
     });
+    unawaited(
+      ActivityLogService.log(
+        action: 'maintenance_expense_recorded',
+        category: 'Finance',
+        title: 'Maintenance Expense Recorded',
+        description: '$desc (Rs. ${cost.toStringAsFixed(2)})',
+        targetId: ref.id,
+        metadata: {'category': 'Maintenance', 'amount': cost},
+      ),
+    );
   }
 
   Future<void> recordFeedOrMedicine({
@@ -761,6 +895,17 @@ class DatabaseService {
     }
 
     await batch.commit();
+    unawaited(
+      ActivityLogService.log(
+        action: 'feed_medicine_recorded',
+        category: 'Finance',
+        title: type == 'feed' ? 'Feed Purchase Recorded' : 'Medicine Purchase Recorded',
+        description:
+            '$description • Rs. ${totalCost.toStringAsFixed(2)}${packetCount > 0 ? ' ($packetCount packets)' : ''}',
+        targetId: financeRef.id,
+        metadata: {'type': type, 'packetCount': packetCount, 'amount': totalCost},
+      ),
+    );
   }
 
   Future<void> recordSalaryPayment({
@@ -801,6 +946,16 @@ class DatabaseService {
     );
 
     await batch.commit();
+    unawaited(
+      ActivityLogService.log(
+        action: 'salary_paid',
+        category: 'Finance',
+        title: 'Salary Payment Recorded',
+        description: 'Paid $workerName Rs. ${amount.toStringAsFixed(2)} for $monthYear',
+        targetId: salaryRef.id,
+        metadata: {'workerId': workerId, 'amount': amount, 'monthYear': monthYear},
+      ),
+    );
   }
 
   Future<void> paySalary({
@@ -1178,6 +1333,17 @@ class DatabaseService {
     }
 
     await batch.commit();
+    unawaited(
+      ActivityLogService.log(
+        action: 'vehicle_maintenance_recorded',
+        category: 'Finance',
+        title: 'Vehicle Maintenance Recorded',
+        description:
+            '${log.regNumber.isNotEmpty ? '${log.regNumber}: ' : ''}${log.description} (Rs. ${log.cost.toStringAsFixed(2)})',
+        targetId: financeRef.id,
+        metadata: {'vehicleId': log.vehicleId, 'cost': log.cost},
+      ),
+    );
   }
 
   Stream<List<VehicleMaintenanceLog>> streamVehicleMaintenance(String vehicleId) {
@@ -1210,6 +1376,20 @@ class DatabaseService {
       'unitEggPrice': settings.unitEggPrice,
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+    unawaited(
+      ActivityLogService.log(
+        action: 'farm_settings_updated',
+        category: 'Settings',
+        title: 'Farm Settings Updated',
+        description:
+            'Egg Price: Rs. ${settings.unitEggPrice.toStringAsFixed(2)} • Max Capacity: ${settings.maxHenCapacity} hens',
+        targetId: 'main_settings',
+        metadata: {
+          'unitEggPrice': settings.unitEggPrice,
+          'maxHenCapacity': settings.maxHenCapacity,
+        },
+      ),
+    );
   }
 
   // ==================== DANGER ZONE / ADMIN OPERATIONS ====================
@@ -1504,6 +1684,23 @@ class DatabaseService {
     } catch (e) {
       debugPrint('Notice: Error creating customer delivery notification: $e');
     }
+
+    unawaited(
+      ActivityLogService.log(
+        action: 'order_delivered',
+        category: 'Orders',
+        title: 'Order Delivered',
+        description:
+            'Delivered ${order.quantity} eggs to ${order.shopName.isNotEmpty ? order.shopName : order.customerName}${earnedBagEggsCredited > 0 ? ' (+$earnedBagEggsCredited Bag Eggs credited)' : ''}',
+        targetId: order.orderId,
+        metadata: {
+          'orderId': order.orderId,
+          'customerId': order.customerId,
+          'quantity': order.quantity,
+          'earnedBagEggs': earnedBagEggsCredited,
+        },
+      ),
+    );
   }
 
   // ==================== EGG BAG CLAIMS (LOYALTY REWARDS) ====================
@@ -1664,6 +1861,23 @@ class DatabaseService {
         debugPrint('Notice: Error creating Egg Bag claim notification: $e');
       }
     }
+
+    unawaited(
+      ActivityLogService.log(
+        action: 'egg_bag_claim_fulfilled',
+        category: 'Loyalty',
+        title: 'Egg Bag Claim Fulfilled',
+        description:
+            'Fulfilled ${claim.claimedCount} free eggs for ${claim.customerName}${deductFromInventory ? ' (deducted from stock)' : ''}',
+        targetId: claim.claimId,
+        metadata: {
+          'claimId': claim.claimId,
+          'customerId': claim.customerId,
+          'claimedCount': claim.claimedCount,
+          'deductedFromInventory': deductFromInventory,
+        },
+      ),
+    );
   }
 
   Future<String> remakeCustomerOrder({

@@ -5,6 +5,9 @@ import '../core/theme/app_colors.dart';
 import '../models/farm_models.dart';
 import '../providers/farm_providers.dart';
 import '../utils/app_snackbar.dart';
+import '../utils/phone_call_helper.dart';
+import '../widgets/loyalty_badge_guide_sheet.dart';
+import '../widgets/loyalty_badge_icon.dart';
 
 class BulkOrdersScreen extends ConsumerStatefulWidget {
   const BulkOrdersScreen({super.key});
@@ -436,21 +439,6 @@ class _BulkOrdersScreenState extends ConsumerState<BulkOrdersScreen> {
     );
   }
 
-  Color _tierColor(String tier) {
-    switch (tier.toLowerCase()) {
-      case 'platinum':
-        return const Color(0xFF38BDF8);
-      case 'gold':
-        return AppColors.darkPrimaryGold;
-      case 'silver':
-        return const Color(0xFFCBD5E1);
-      case 'bronze':
-        return const Color(0xFFD97706);
-      default:
-        return const Color(0xFF94A3B8);
-    }
-  }
-
   Widget _buildOrderCard(
     CustomerOrder order,
     bool isDark, {
@@ -563,23 +551,47 @@ class _BulkOrdersScreenState extends ConsumerState<BulkOrdersScreen> {
               runSpacing: 6,
               children: [
                 if (customer != null && customer.effectiveLoyaltyTier != 'None')
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: _tierColor(customer.effectiveLoyaltyTier)
-                          .withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: _tierColor(customer.effectiveLoyaltyTier)
-                            .withValues(alpha: 0.5),
-                      ),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => showLoyaltyBadgeGuideSheet(
+                      context,
+                      lifetimeEggsPurchased: customer.lifetimeEggsPurchased,
+                      currentTier: customer.effectiveLoyaltyTier,
+                      eggBagBalance: customer.eggBagBalance,
+                      eggBagCarryOver: customer.eggBagCarryOver,
                     ),
-                    child: Text(
-                      '${customer.effectiveLoyaltyTier} • ${_formatter.format(customer.loyaltyPoints)} pts',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: _tierColor(customer.effectiveLoyaltyTier),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color:
+                            loyaltyTierAccentColor(customer.effectiveLoyaltyTier)
+                                .withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: loyaltyTierAccentColor(
+                                  customer.effectiveLoyaltyTier)
+                              .withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          LoyaltyBadgeIcon(
+                            tier: customer.effectiveLoyaltyTier,
+                            size: LoyaltyBadgeSize.small,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            '${normalizeLoyaltyTier(customer.effectiveLoyaltyTier)} • ${_formatter.format(customer.loyaltyPoints)} pts',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: loyaltyTierAccentColor(
+                                  customer.effectiveLoyaltyTier),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -610,24 +622,71 @@ class _BulkOrdersScreenState extends ConsumerState<BulkOrdersScreen> {
           const SizedBox(height: 10),
 
           // Contact Details: Phone & Address
-          if (order.customerPhone.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                children: [
-                  const Icon(Icons.phone_outlined, size: 15, color: AppColors.darkPrimaryGold),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      order.customerPhone,
-                      style: TextStyle(fontSize: 13, color: isDark ? Colors.white70 : Colors.black87),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
+          if (order.customerPhone.isNotEmpty ||
+              (customer?.phone.isNotEmpty ?? false)) ...[
+            Builder(
+              builder: (context) {
+                final phoneToCall = order.customerPhone.isNotEmpty
+                    ? order.customerPhone
+                    : (customer?.phone ?? '');
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.phone_outlined,
+                          size: 15, color: AppColors.darkPrimaryGold),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          phoneToCall,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isDark ? Colors.white70 : Colors.black87,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () =>
+                            PhoneCallHelper.callNumber(context, phoneToCall),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF22C55E).withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: const Color(0xFF22C55E)
+                                  .withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.call_rounded,
+                                  size: 12, color: Color(0xFF22C55E)),
+                              SizedBox(width: 4),
+                              Text(
+                                'Call',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF22C55E),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                );
+              },
             ),
+          ],
           if (order.shopAddress.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),

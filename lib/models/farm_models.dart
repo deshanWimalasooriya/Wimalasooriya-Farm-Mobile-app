@@ -1293,4 +1293,127 @@ class CatalogItem {
   }
 }
 
+class SupportChat {
+  final String chatId;
+  final String title;
+  final String category; // 'internal' | 'customer' | 'shareholder'
+  final List<String> participantIds;
+  final Map<String, String> participantNames;
+  final String lastMessage;
+  final String lastMessageSenderName;
+  final DateTime? lastMessageAt;
+  final int unreadByAdmin;
+  final String status; // 'open' | 'resolved'
+  final DateTime? createdAt;
+
+  const SupportChat({
+    required this.chatId,
+    required this.title,
+    this.category = 'internal',
+    this.participantIds = const [],
+    this.participantNames = const {},
+    this.lastMessage = '',
+    this.lastMessageSenderName = '',
+    this.lastMessageAt,
+    this.unreadByAdmin = 0,
+    this.status = 'open',
+    this.createdAt,
+  });
+
+  bool get isResolved => status.toLowerCase() == 'resolved';
+
+  factory SupportChat.fromMap(Map<String, dynamic> data, String id) {
+    final rawIds = data['participantIds'];
+    final ids = rawIds is List
+        ? rawIds.map((e) => e.toString()).toList()
+        : <String>[];
+
+    final rawNames = data['participantNames'];
+    final names = <String, String>{};
+    if (rawNames is Map) {
+      rawNames.forEach((k, v) {
+        names[k.toString()] = v?.toString() ?? '';
+      });
+    }
+
+    return SupportChat(
+      chatId: id,
+      title: (data['title'] ?? 'Support Chat').toString(),
+      category: (data['category'] ?? 'internal').toString(),
+      participantIds: ids,
+      participantNames: names,
+      lastMessage: (data['lastMessage'] ?? '').toString(),
+      lastMessageSenderName: (data['lastMessageSenderName'] ?? '').toString(),
+      lastMessageAt: parseDateTime(data['lastMessageAt']),
+      unreadByAdmin: (data['unreadByAdmin'] as num?)?.toInt() ?? 0,
+      status: (data['status'] ?? 'open').toString(),
+      createdAt: parseDateTime(data['createdAt']),
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'title': title,
+      'category': category,
+      'participantIds': participantIds,
+      'participantNames': participantNames,
+      'lastMessage': lastMessage,
+      'lastMessageSenderName': lastMessageSenderName,
+      'lastMessageAt': lastMessageAt != null
+          ? Timestamp.fromDate(lastMessageAt!)
+          : FieldValue.serverTimestamp(),
+      'unreadByAdmin': unreadByAdmin,
+      'status': status,
+      'createdAt': createdAt != null
+          ? Timestamp.fromDate(createdAt!)
+          : FieldValue.serverTimestamp(),
+    };
+  }
+}
+
+class SupportMessage {
+  final String messageId;
+  final String senderId;
+  final String senderName;
+  final String senderRole; // 'admin' | 'staff' | 'customer' | 'shareholder'
+  final String text;
+  final DateTime? createdAt;
+  final bool isRead;
+
+  const SupportMessage({
+    required this.messageId,
+    required this.senderId,
+    required this.senderName,
+    this.senderRole = 'admin',
+    required this.text,
+    this.createdAt,
+    this.isRead = false,
+  });
+
+  factory SupportMessage.fromMap(Map<String, dynamic> data, String id) {
+    return SupportMessage(
+      messageId: id,
+      senderId: (data['senderId'] ?? '').toString(),
+      senderName: (data['senderName'] ?? 'User').toString(),
+      senderRole: (data['senderRole'] ?? 'admin').toString(),
+      text: (data['text'] ?? '').toString(),
+      createdAt: parseDateTime(data['createdAt']),
+      isRead: (data['isRead'] ?? false) as bool,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'senderId': senderId,
+      'senderName': senderName,
+      'senderRole': senderRole,
+      'text': text,
+      'createdAt': createdAt != null
+          ? Timestamp.fromDate(createdAt!)
+          : FieldValue.serverTimestamp(),
+      'isRead': isRead,
+    };
+  }
+}
+
 

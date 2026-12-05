@@ -9,6 +9,7 @@ import '../core/theme/app_colors.dart';
 import '../models/farm_models.dart';
 import '../providers/farm_providers.dart';
 import '../utils/app_snackbar.dart';
+import '../widgets/scrollable_chart_viewport.dart';
 
 class DashboardScreen extends ConsumerWidget {
   final VoidCallback onOpenNotifications;
@@ -331,7 +332,7 @@ class DashboardScreen extends ConsumerWidget {
             const SizedBox(height: 20),
 
             // Production Efficiency Line Chart
-            _buildProductionChartCard(ref, filteredEggLogs, timeRange, scaleFactor, isDark),
+            _buildProductionChartCard(context, ref, filteredEggLogs, timeRange, scaleFactor, isDark),
             const SizedBox(height: 20),
 
             // Financial Comparison Bar Chart
@@ -418,7 +419,202 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 
+  static List<({String label, String fullDate, double count})>
+      buildProductionBuckets(
+    List<EggLogEntry> logs,
+    String timeRange, {
+    DateTime? now,
+  }) {
+    final anchor = now ?? DateTime.now();
+    final today = DateTime(anchor.year, anchor.month, anchor.day);
+    final shortFmt = DateFormat('MMM d');
+    final monthFmt = DateFormat('MMM yy');
+    final fullFmt = DateFormat('MMM dd, yyyy');
+
+    if (timeRange == 'Daily') {
+      const slotLabels = ['04:00', '08:00', '12:00', '16:00', '20:00', '23:59'];
+      final counts = List<double>.filled(slotLabels.length, 0.0);
+      for (final log in logs) {
+        final ts = log.timestamp;
+        if (ts == null) continue;
+        final bucket = (ts.hour ~/ 4).clamp(0, slotLabels.length - 1);
+        counts[bucket] += log.producedCount.toDouble();
+      }
+      final dayStr = fullFmt.format(today);
+      return List.generate(
+        slotLabels.length,
+        (i) => (
+          label: slotLabels[i],
+          fullDate: '$dayStr • ${slotLabels[i]}',
+          count: counts[i],
+        ),
+      );
+    }
+
+    if (timeRange == 'Yearly') {
+      final startMonth = DateTime(today.year, today.month - 11, 1);
+      final Map<DateTime, double> byMonth = {};
+      DateTime earliest = DateTime(today.year, today.month, 1);
+      for (final log in logs) {
+        final ts = log.timestamp;
+        if (ts == null) continue;
+        final m = DateTime(ts.year, ts.month, 1);
+        if (m.isBefore(startMonth)) continue;
+        if (m.isBefore(earliest)) earliest = m;
+        byMonth[m] = (byMonth[m] ?? 0.0) + log.producedCount.toDouble();
+      }
+      final floorMonth = DateTime(today.year, today.month - 3, 1);
+      final iterStart = earliest.isBefore(floorMonth) ? earliest : floorMonth;
+      final out = <({String label, String fullDate, double count})>[];
+      DateTime cur = iterStart;
+      while (!cur.isAfter(DateTime(today.year, today.month, 1))) {
+        out.add((
+          label: monthFmt.format(cur),
+          fullDate: DateFormat('MMMM yyyy').format(cur),
+          count: byMonth[cur] ?? 0.0,
+        ));
+        cur = DateTime(cur.year, cur.month + 1, 1);
+      }
+      return out;
+    }
+
+    // Weekly (7 days) or Monthly (up to 30 days)
+    final maxDays = timeRange == 'Weekly' ? 7 : 30;
+    final cutoff = today.subtract(Duration(days: maxDays - 1));
+    final Map<DateTime, double> byDay = {};
+    DateTime earliest = today.subtract(const Duration(days: 6));
+    for (final log in logs) {
+      final ts = log.timestamp;
+      if (ts == null) continue;
+      final d = DateTime(ts.year, ts.month, ts.day);
+      if (d.isBefore(cutoff)) continue;
+      if (d.isBefore(earliest)) earliest = d;
+      byDay[d] = (byDay[d] ?? 0.0) + log.producedCount.toDouble();
+    }
+    final iterStart = timeRange == 'Weekly' ? cutoff : earliest;
+    final out = <({String label, String fullDate, double count})>[];
+    for (DateTime d = iterStart;
+        !d.isAfter(today);
+        d = d.add(const Duration(days: 1))) {
+      out.add((
+        label: shortFmt.format(d),
+        fullDate: fullFmt.format(d),
+        count: byDay[d] ?? 0.0,
+      ));
+    }
+    return out;
+  }
+
+  static List<
+      ({
+        String label,
+        String fullDate,
+        double income,
+        double expense,
+      })> buildFinancialBuckets(
+    List<FinancialTransaction> transactions,
+    String timeRange, {
+    DateTime? now,
+  }) {
+    final anchor = now ?? DateTime.now();
+    final today = DateTime(anchor.year, anchor.month, anchor.day);
+    final shortFmt = DateFormat('MMM d');
+    final monthFmt = DateFormat('MMM yy');
+    final fullFmt = DateFormat('MMM dd, yyyy');
+
+    if (timeRange == 'Daily') {
+      const slotLabels = ['04:00', '08:00', '12:00', '16:00', '20:00', '23:59'];
+      final inc = List<double>.filled(slotLabels.length, 0.0);
+      final exp = List<double>.filled(slotLabels.length, 0.0);
+      for (final tx in transactions) {
+        final ts = tx.timestamp;
+        if (ts == null) continue;
+        final b = (ts.hour ~/ 4).clamp(0, slotLabels.length - 1);
+        if (tx.type == 'income') {
+          inc[b] += tx.amount;
+        } else {
+          exp[b] += tx.amount;
+        }
+      }
+      final dayStr = fullFmt.format(today);
+      return List.generate(
+        slotLabels.length,
+        (i) => (
+          label: slotLabels[i],
+          fullDate: '$dayStr • ${slotLabels[i]}',
+          income: inc[i],
+          expense: exp[i],
+        ),
+      );
+    }
+
+    if (timeRange == 'Yearly') {
+      final startMonth = DateTime(today.year, today.month - 11, 1);
+      final Map<DateTime, ({double inc, double exp})> byMonth = {};
+      DateTime earliest = DateTime(today.year, today.month, 1);
+      for (final tx in transactions) {
+        final ts = tx.timestamp;
+        if (ts == null) continue;
+        final m = DateTime(ts.year, ts.month, 1);
+        if (m.isBefore(startMonth)) continue;
+        if (m.isBefore(earliest)) earliest = m;
+        final prev = byMonth[m] ?? (inc: 0.0, exp: 0.0);
+        byMonth[m] = tx.type == 'income'
+            ? (inc: prev.inc + tx.amount, exp: prev.exp)
+            : (inc: prev.inc, exp: prev.exp + tx.amount);
+      }
+      final floorMonth = DateTime(today.year, today.month - 3, 1);
+      final iterStart = earliest.isBefore(floorMonth) ? earliest : floorMonth;
+      final out =
+          <({String label, String fullDate, double income, double expense})>[];
+      DateTime cur = iterStart;
+      while (!cur.isAfter(DateTime(today.year, today.month, 1))) {
+        final pair = byMonth[cur] ?? (inc: 0.0, exp: 0.0);
+        out.add((
+          label: monthFmt.format(cur),
+          fullDate: DateFormat('MMMM yyyy').format(cur),
+          income: pair.inc,
+          expense: pair.exp,
+        ));
+        cur = DateTime(cur.year, cur.month + 1, 1);
+      }
+      return out;
+    }
+
+    final maxDays = timeRange == 'Weekly' ? 7 : 30;
+    final cutoff = today.subtract(Duration(days: maxDays - 1));
+    final Map<DateTime, ({double inc, double exp})> byDay = {};
+    DateTime earliest = today.subtract(const Duration(days: 6));
+    for (final tx in transactions) {
+      final ts = tx.timestamp;
+      if (ts == null) continue;
+      final d = DateTime(ts.year, ts.month, ts.day);
+      if (d.isBefore(cutoff)) continue;
+      if (d.isBefore(earliest)) earliest = d;
+      final prev = byDay[d] ?? (inc: 0.0, exp: 0.0);
+      byDay[d] = tx.type == 'income'
+          ? (inc: prev.inc + tx.amount, exp: prev.exp)
+          : (inc: prev.inc, exp: prev.exp + tx.amount);
+    }
+    final iterStart = timeRange == 'Weekly' ? cutoff : earliest;
+    final out =
+        <({String label, String fullDate, double income, double expense})>[];
+    for (DateTime d = iterStart;
+        !d.isAfter(today);
+        d = d.add(const Duration(days: 1))) {
+      final pair = byDay[d] ?? (inc: 0.0, exp: 0.0);
+      out.add((
+        label: shortFmt.format(d),
+        fullDate: fullFmt.format(d),
+        income: pair.inc,
+        expense: pair.exp,
+      ));
+    }
+    return out;
+  }
+
   Widget _buildProductionChartCard(
+    BuildContext context,
     WidgetRef ref,
     List<EggLogEntry> logs,
     String timeRange,
@@ -426,57 +622,13 @@ class DashboardScreen extends ConsumerWidget {
     bool isDark,
   ) {
     final safeScale = scaleFactor <= 0 ? 1 : scaleFactor;
-    final List<double> rawCounts;
-    List<String> xLabels = [];
-
-    if (timeRange == 'Weekly') {
-      xLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-      rawCounts = List.filled(7, 0.0);
-      for (final log in logs) {
-        if (log.timestamp != null) {
-          final weekdayIdx = (log.timestamp!.weekday - 1) % 7;
-          rawCounts[weekdayIdx] += log.producedCount.toDouble();
-        }
-      }
-    } else if (timeRange == 'Daily') {
-      xLabels = ['06:00', '09:00', '12:00', '15:00', '18:00'];
-      rawCounts = List.filled(5, 0.0);
-      for (final log in logs) {
-        if (log.timestamp != null) {
-          final h = log.timestamp!.hour;
-          int bucket = (h ~/ 4).clamp(0, 4);
-          rawCounts[bucket] += log.producedCount.toDouble();
-        }
-      }
-    } else if (timeRange == 'Monthly') {
-      xLabels = ['W1', 'W2', 'W3', 'W4'];
-      rawCounts = List.filled(4, 0.0);
-      for (final log in logs) {
-        if (log.timestamp != null) {
-          final day = log.timestamp!.day;
-          int week = ((day - 1) ~/ 7).clamp(0, 3);
-          rawCounts[week] += log.producedCount.toDouble();
-        }
-      }
-    } else {
-      // Yearly
-      xLabels = ['Q1', 'Q2', 'Q3', 'Q4'];
-      rawCounts = List.filled(4, 0.0);
-      for (final log in logs) {
-        if (log.timestamp != null) {
-          final m = log.timestamp!.month;
-          int q = ((m - 1) ~/ 3).clamp(0, 3);
-          rawCounts[q] += log.producedCount.toDouble();
-        }
-      }
-    }
-
+    final buckets = buildProductionBuckets(logs, timeRange);
     final spots = List<FlSpot>.generate(
-      rawCounts.length,
-      (i) => FlSpot(i.toDouble(), rawCounts[i] / safeScale),
+      buckets.length,
+      (i) => FlSpot(i.toDouble(), buckets[i].count / safeScale),
     );
 
-    final hasProductionData = rawCounts.any((v) => v > 0);
+    final hasProductionData = buckets.any((b) => b.count > 0);
     final maxScaledVal = spots.isEmpty
         ? 0.0
         : spots.map((s) => s.y).reduce((a, b) => a > b ? a : b);
@@ -484,6 +636,7 @@ class DashboardScreen extends ConsumerWidget {
         maxScaledVal <= 0 ? 4.0 : (maxScaledVal * 1.25).ceilToDouble().clamp(4.0, double.infinity);
     final double yInterval = (effectiveMaxY / 4.0) <= 0 ? 1.0 : (effectiveMaxY / 4.0);
     final intFmt = NumberFormat('#,###');
+    final onSurface = Theme.of(context).colorScheme.onSurface;
 
     String formatScaledTick(double val) {
       if (safeScale == 1000) {
@@ -520,74 +673,63 @@ class DashboardScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Text(
+            'PRODUCTION EFFICIENCY ($timeRange)',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.6,
+              color: onSurface,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            'Scale: $scaleUnitLabel • ← Swipe chart left/right to view history',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: onSurface.withValues(alpha: 0.65),
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'PRODUCTION EFFICIENCY ($timeRange)',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.8,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Scale: $scaleUnitLabel',
-                      style: TextStyle(
-                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                        fontSize: 11,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+              for (final entry in const [
+                (1, '1s'),
+                (10, '10s'),
+                (1000, '1000s'),
+              ])
+                ChoiceChip(
+                  label: Text(entry.$2),
+                  selected: safeScale == entry.$1,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  selectedColor: AppColors.darkPrimaryGold,
+                  backgroundColor:
+                      isDark ? const Color(0xFF0B1B3D) : const Color(0xFFF1F5F9),
+                  labelStyle: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: safeScale == entry.$1
+                        ? const Color(0xFF0B1B3D)
+                        : (isDark ? Colors.white70 : AppColors.lightNavy),
+                  ),
+                  onSelected: (_) {
+                    ref.read(dashboardProductionScaleProvider.notifier).state =
+                        entry.$1;
+                  },
                 ),
-              ),
-              const SizedBox(width: 8),
-              Wrap(
-                spacing: 4,
-                children: [
-                  for (final entry in const [
-                    (1, '1s'),
-                    (10, '10s'),
-                    (1000, '1000s'),
-                  ])
-                    ChoiceChip(
-                      label: Text(entry.$2),
-                      selected: safeScale == entry.$1,
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      selectedColor: AppColors.darkPrimaryGold,
-                      backgroundColor:
-                          isDark ? const Color(0xFF0B1B3D) : const Color(0xFFF1F5F9),
-                      labelStyle: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: safeScale == entry.$1
-                            ? const Color(0xFF0B1B3D)
-                            : (isDark ? Colors.white70 : AppColors.lightNavy),
-                      ),
-                      onSelected: (_) {
-                        ref.read(dashboardProductionScaleProvider.notifier).state =
-                            entry.$1;
-                      },
-                    ),
-                ],
-              ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
 
           if (!hasProductionData)
             Container(
-              height: 160,
+              height: 180,
               alignment: Alignment.center,
               child: Text(
                 'No egg collection logged for $timeRange.',
@@ -595,149 +737,138 @@ class DashboardScreen extends ConsumerWidget {
               ),
             )
           else
-            SizedBox(
-              height: 210,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 12, top: 8),
-                child: LineChart(
-                  LineChartData(
-                    gridData: FlGridData(
-                      show: true,
-                      drawVerticalLine: true,
-                      horizontalInterval: yInterval,
-                      verticalInterval: 1,
-                      getDrawingHorizontalLine: _gridLine,
-                      getDrawingVerticalLine: _gridLine,
+            HorizontalScrollableChartViewport(
+              height: 230,
+              minY: 0,
+              maxY: effectiveMaxY,
+              yInterval: yInterval,
+              yLabelBuilder: formatScaledTick,
+              pointCount: buckets.length,
+              slotWidth: 62.0,
+              bottomReservedSize: 36.0,
+              topPadding: 12.0,
+              scrollKey: 'prod_${timeRange}_$safeScale',
+              isDark: isDark,
+              chartBuilder: (plotWidth) => LineChart(
+                LineChartData(
+                  gridData: FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                    horizontalInterval: yInterval,
+                    getDrawingHorizontalLine: _gridLine,
+                  ),
+                  lineTouchData: LineTouchData(
+                    enabled: true,
+                    touchTooltipData: LineTouchTooltipData(
+                      fitInsideHorizontally: true,
+                      fitInsideVertically: true,
+                      getTooltipColor: (_) => const Color(0xFF0B1B3D),
+                      tooltipBorder: const BorderSide(
+                        color: AppColors.darkPrimaryGold,
+                        width: 1,
+                      ),
+                      getTooltipItems: (touchedSpots) {
+                        return touchedSpots.map((spot) {
+                          final idx = spot.x.toInt();
+                          final rawVal = (idx >= 0 && idx < buckets.length)
+                              ? buckets[idx].count.round()
+                              : (spot.y * safeScale).round();
+                          final label = (idx >= 0 && idx < buckets.length)
+                              ? buckets[idx].fullDate
+                              : '';
+                          return LineTooltipItem(
+                            '$label\n${intFmt.format(rawVal)} eggs',
+                            const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          );
+                        }).toList();
+                      },
                     ),
-                    lineTouchData: LineTouchData(
-                      enabled: true,
-                      touchTooltipData: LineTouchTooltipData(
-                        getTooltipColor: (_) => const Color(0xFF0B1B3D),
-                        tooltipBorder: const BorderSide(
-                          color: AppColors.darkPrimaryGold,
-                          width: 1,
-                        ),
-                        getTooltipItems: (touchedSpots) {
-                          return touchedSpots.map((spot) {
-                            final idx = spot.x.toInt();
-                            final rawVal = (idx >= 0 && idx < rawCounts.length)
-                                ? rawCounts[idx].round()
-                                : (spot.y * safeScale).round();
-                            final label = (idx >= 0 && idx < xLabels.length)
-                                ? xLabels[idx]
-                                : '';
-                            final scaledStr = formatScaledTick(spot.y);
-                            return LineTooltipItem(
-                              '$label\n${intFmt.format(rawVal)} eggs ($scaledStr)',
-                              const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
+                  ),
+                  titlesData: FlTitlesData(
+                    leftTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 36,
+                        interval: 1,
+                        getTitlesWidget: (value, meta) {
+                          final idx = value.round();
+                          if ((value - idx).abs() > 0.01 ||
+                              idx < 0 ||
+                              idx >= buckets.length) {
+                            return const SizedBox.shrink();
+                          }
+                          return SideTitleWidget(
+                            meta: meta,
+                            space: 8,
+                            child: Text(
+                              buckets[idx].label,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                color: onSurface.withValues(alpha: 0.85),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
                               ),
-                            );
-                          }).toList();
+                            ),
+                          );
                         },
                       ),
                     ),
-                    titlesData: FlTitlesData(
-                      leftTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          reservedSize: 44,
-                          interval: yInterval,
-                          getTitlesWidget: (value, meta) {
-                            if (value < 0 || value > effectiveMaxY * 1.01) {
-                              return const SizedBox.shrink();
-                            }
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: Text(
-                                formatScaledTick(value),
-                                textAlign: TextAlign.right,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: isDark
-                                      ? const Color(0xFFCBD5E1)
-                                      : const Color(0xFF475569),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      bottomTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          reservedSize: 24,
-                          interval: 1,
-                          getTitlesWidget: (value, meta) {
-                            final idx = value.toInt();
-                            if (value == idx.toDouble() &&
-                                idx >= 0 &&
-                                idx < xLabels.length) {
-                              return Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                  xLabels[idx],
-                                  style: TextStyle(
-                                    color: isDark
-                                        ? AppColors.darkPrimaryGold
-                                        : AppColors.lightNavy,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              );
-                            }
-                            return const SizedBox.shrink();
-                          },
-                        ),
-                      ),
-                    ),
-                    borderData: FlBorderData(
-                      show: true,
-                      border: Border(
-                        left: BorderSide(
-                          color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
-                        ),
-                        bottom: BorderSide(
-                          color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
-                        ),
-                      ),
-                    ),
-                    minX: 0,
-                    maxX: (xLabels.length - 1).toDouble(),
-                    minY: 0,
-                    maxY: effectiveMaxY,
-                    lineBarsData: [
-                      LineChartBarData(
-                        isCurved: true,
-                        preventCurveOverShooting: true,
-                        curveSmoothness: 0.3,
-                        color: AppColors.darkPrimaryGold,
-                        barWidth: 3.5,
-                        isStrokeCapRound: true,
-                        dotData: const FlDotData(show: true),
-                        belowBarData: BarAreaData(
-                          show: true,
-                          gradient: LinearGradient(
-                            colors: [
-                              AppColors.darkPrimaryGold.withValues(alpha: 0.35),
-                              AppColors.darkPrimaryGold.withValues(alpha: 0.0),
-                            ],
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                          ),
-                        ),
-                        spots: spots,
-                      ),
-                    ],
                   ),
+                  borderData: FlBorderData(
+                    show: true,
+                    border: Border(
+                      left: BorderSide(
+                        color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
+                      ),
+                      bottom: BorderSide(
+                        color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
+                      ),
+                    ),
+                  ),
+                  minX: buckets.length == 1 ? -1.0 : 0.0,
+                  maxX: buckets.length == 1
+                      ? 1.0
+                      : math.max((buckets.length - 1).toDouble(), 1.0),
+                  minY: 0,
+                  maxY: effectiveMaxY,
+                  lineBarsData: [
+                    LineChartBarData(
+                      isCurved: buckets.length > 2,
+                      preventCurveOverShooting: true,
+                      curveSmoothness: 0.3,
+                      color: AppColors.darkPrimaryGold,
+                      barWidth: 3.0,
+                      isStrokeCapRound: true,
+                      dotData: FlDotData(show: buckets.length <= 12),
+                      belowBarData: BarAreaData(
+                        show: true,
+                        gradient: LinearGradient(
+                          colors: [
+                            AppColors.darkPrimaryGold.withValues(alpha: 0.32),
+                            AppColors.darkPrimaryGold.withValues(alpha: 0.0),
+                          ],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                        ),
+                      ),
+                      spots: spots,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -745,9 +876,9 @@ class DashboardScreen extends ConsumerWidget {
           Center(
             child: Text(
               'Real-Time Egg Yield Collection Trend ($scaleUnitLabel)',
-              style: const TextStyle(
-                color: Color(0xFF94A3B8),
-                fontSize: 12,
+              style: TextStyle(
+                color: onSurface.withValues(alpha: 0.6),
+                fontSize: 11,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -816,9 +947,16 @@ class DashboardScreen extends ConsumerWidget {
     int financialScale,
     bool isDark,
   ) {
-    final hasFinancialData = totalIncome > 0 || totalExpense > 0;
+    final buckets = buildFinancialBuckets(transactions, timeRange);
+    double peakRaw = 0.0;
+    for (final b in buckets) {
+      if (b.income > peakRaw) peakRaw = b.income;
+      if (b.expense > peakRaw) peakRaw = b.expense;
+    }
+    final hasFinancialData =
+        totalIncome > 0 || totalExpense > 0 || peakRaw > 0;
     final metrics = computeFinancialScaleMetrics(
-      totalIncome: totalIncome,
+      totalIncome: peakRaw > 0 ? peakRaw : totalIncome,
       totalExpense: totalExpense,
       scaleFactor: financialScale,
     );
@@ -830,6 +968,7 @@ class DashboardScreen extends ConsumerWidget {
       _ => '1,000s (Rs. k)',
     };
     final exactFmt = NumberFormat('#,##0');
+    final onSurface = Theme.of(context).colorScheme.onSurface;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -844,78 +983,65 @@ class DashboardScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Text(
+            'FINANCIAL COMPARISON ($timeRange)',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.6,
+              color: onSurface,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            'Scale: $unitLabel • ← Swipe chart left/right to view history',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: onSurface.withValues(alpha: 0.65),
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'FINANCIAL COMPARISON ($timeRange)',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.8,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Scale: $unitLabel',
-                      style: TextStyle(
-                        color: isDark
-                            ? const Color(0xFF94A3B8)
-                            : const Color(0xFF64748B),
-                        fontSize: 11,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+              for (final entry in const [
+                (1, '1s'),
+                (10, '10s'),
+                (100, '100s'),
+                (1000, '1000s'),
+              ])
+                ChoiceChip(
+                  label: Text(entry.$2),
+                  selected: safeScale == entry.$1,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  selectedColor: AppColors.darkPrimaryGold,
+                  backgroundColor: isDark
+                      ? const Color(0xFF0B1B3D)
+                      : const Color(0xFFF1F5F9),
+                  labelStyle: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: safeScale == entry.$1
+                        ? const Color(0xFF0B1B3D)
+                        : (isDark ? Colors.white70 : AppColors.lightNavy),
+                  ),
+                  onSelected: (_) {
+                    ref.read(dashboardFinancialScaleProvider.notifier).state =
+                        entry.$1;
+                  },
                 ),
-              ),
-              const SizedBox(width: 8),
-              Wrap(
-                spacing: 4,
-                children: [
-                  for (final entry in const [
-                    (1, '1s'),
-                    (10, '10s'),
-                    (100, '100s'),
-                    (1000, '1000s'),
-                  ])
-                    ChoiceChip(
-                      label: Text(entry.$2),
-                      selected: safeScale == entry.$1,
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      selectedColor: AppColors.darkPrimaryGold,
-                      backgroundColor: isDark
-                          ? const Color(0xFF0B1B3D)
-                          : const Color(0xFFF1F5F9),
-                      labelStyle: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: safeScale == entry.$1
-                            ? const Color(0xFF0B1B3D)
-                            : (isDark ? Colors.white70 : AppColors.lightNavy),
-                      ),
-                      onSelected: (_) {
-                        ref.read(dashboardFinancialScaleProvider.notifier).state =
-                            entry.$1;
-                      },
-                    ),
-                ],
-              ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
 
           if (!hasFinancialData)
             Container(
-              height: 160,
+              height: 180,
               alignment: Alignment.center,
               child: Text(
                 'No financial records for $timeRange.',
@@ -923,78 +1049,86 @@ class DashboardScreen extends ConsumerWidget {
               ),
             )
           else
-            SizedBox(
-              height: 190,
-              child: BarChart(
+            HorizontalScrollableChartViewport(
+              height: 230,
+              minY: 0,
+              maxY: metrics.maxY,
+              yInterval: metrics.interval,
+              yLabelBuilder: (val) => formatFinancialAxisTick(val, safeScale),
+              pointCount: buckets.length,
+              slotWidth: 66.0,
+              bottomReservedSize: 36.0,
+              topPadding: 12.0,
+              scrollKey: 'fin_${timeRange}_$safeScale',
+              isDark: isDark,
+              chartBuilder: (plotWidth) => BarChart(
                 BarChartData(
-                  alignment: BarChartAlignment.center,
+                  alignment: BarChartAlignment.spaceAround,
                   minY: 0,
                   maxY: metrics.maxY,
                   barTouchData: BarTouchData(
                     enabled: true,
                     touchTooltipData: BarTouchTooltipData(
+                      fitInsideHorizontally: true,
+                      fitInsideVertically: true,
                       getTooltipColor: (_) => const Color(0xFF0B1B3D),
                       getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                        final b = (group.x >= 0 && group.x < buckets.length)
+                            ? buckets[group.x]
+                            : null;
                         final isIncomeRod = rodIndex == 0;
-                        final rawAmount =
-                            isIncomeRod ? totalIncome : totalExpense;
+                        final rawAmount = b != null
+                            ? (isIncomeRod ? b.income : b.expense)
+                            : (isIncomeRod ? totalIncome : totalExpense);
                         final title = isIncomeRod ? 'Income' : 'Expense';
+                        final dateLine = b != null ? '${b.fullDate}\n' : '';
                         return BarTooltipItem(
-                          '$title\nLKR ${exactFmt.format(rawAmount.round())}',
+                          '$dateLine$title: LKR ${exactFmt.format(rawAmount.round())}',
                           TextStyle(
                             color: isIncomeRod
                                 ? const Color(0xFF6EE7B7)
                                 : const Color(0xFFFCA5A5),
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         );
                       },
                     ),
                   ),
                   titlesData: FlTitlesData(
-                    leftTitles: AxisTitles(
+                    leftTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    bottomTitles: AxisTitles(
                       sideTitles: SideTitles(
                         showTitles: true,
-                        reservedSize: 48,
-                        interval: metrics.interval,
+                        reservedSize: 36,
                         getTitlesWidget: (value, meta) {
-                          if (value < 0) return const SizedBox.shrink();
+                          final idx = value.round();
+                          if (idx < 0 || idx >= buckets.length) {
+                            return const SizedBox.shrink();
+                          }
                           return SideTitleWidget(
                             meta: meta,
+                            space: 8,
                             child: Text(
-                              formatFinancialAxisTick(value, safeScale),
+                              buckets[idx].label,
+                              maxLines: 1,
+                              softWrap: false,
                               style: TextStyle(
-                                color: isDark
-                                    ? const Color(0xFFCBD5E1)
-                                    : const Color(0xFF475569),
-                                fontSize: 10,
+                                color: onSurface.withValues(alpha: 0.85),
+                                fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                           );
-                        },
-                      ),
-                    ),
-                    topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        getTitlesWidget: (value, meta) {
-                          if (value.toInt() == 0) {
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 8.0),
-                              child: Text(
-                                'Income vs Expense (Rs.)',
-                                style: TextStyle(
-                                  color: isDark ? Colors.white70 : AppColors.lightNavy,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            );
-                          }
-                          return const SizedBox.shrink();
                         },
                       ),
                     ),
@@ -1016,30 +1150,68 @@ class DashboardScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  barGroups: [
-                    BarChartGroupData(
-                      x: 0,
-                      barsSpace: 18,
+                  barGroups: List.generate(buckets.length, (i) {
+                    final b = buckets[i];
+                    return BarChartGroupData(
+                      x: i,
+                      barsSpace: 6,
                       barRods: [
                         BarChartRodData(
-                          toY: metrics.scaledIncome,
+                          toY: b.income / safeScale,
                           color: const Color(0xFF22C55E),
-                          width: 26,
-                          borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                          width: 12,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(4),
+                          ),
                         ),
                         BarChartRodData(
-                          toY: metrics.scaledExpense,
+                          toY: b.expense / safeScale,
                           color: const Color(0xFFEF4444),
-                          width: 26,
-                          borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                          width: 12,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(4),
+                          ),
                         ),
                       ],
-                    ),
-                  ],
+                    );
+                  }),
                 ),
               ),
             ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Income: Rs. ${exactFmt.format(totalIncome.round())}',
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: Color(0xFF22C55E),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Expense: Rs. ${exactFmt.format(totalExpense.round())}',
+                  textAlign: TextAlign.right,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: Color(0xFFEF4444),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
 
           // + GENERATE REPORT Button
           SizedBox(

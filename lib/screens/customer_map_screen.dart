@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../core/theme/app_colors.dart';
 import '../providers/farm_providers.dart';
 import '../utils/app_snackbar.dart';
+import '../widgets/map_north_lock_button.dart';
 
 class CustomerMapScreen extends ConsumerStatefulWidget {
   final double? initialLat;
@@ -34,7 +35,7 @@ class _CustomerMapScreenState extends ConsumerState<CustomerMapScreen> {
   late TextEditingController _shopAddressCtrl;
   bool _isSaving = false;
   bool _initialized = false;
-  bool _isNorthLocked = false;
+  bool _isNorthLocked = true;
 
   @override
   void initState() {
@@ -151,7 +152,11 @@ class _CustomerMapScreenState extends ConsumerState<CustomerMapScreen> {
             icon: const Icon(Icons.my_location_rounded),
             tooltip: 'Center on Pin',
             onPressed: () {
-              _mapController.move(_selectedPoint, 15.0);
+              if (!mounted) return;
+              safeMoveMap(_mapController, _selectedPoint, 15.0);
+              if (_isNorthLocked) {
+                safeRotateMapToNorth(_mapController);
+              }
             },
           ),
         ],
@@ -167,11 +172,7 @@ class _CustomerMapScreenState extends ConsumerState<CustomerMapScreen> {
                   options: MapOptions(
                     initialCenter: _selectedPoint,
                     initialZoom: 14.0,
-                    interactionOptions: InteractionOptions(
-                      flags: _isNorthLocked
-                          ? (InteractiveFlag.all & ~InteractiveFlag.rotate)
-                          : InteractiveFlag.all,
-                    ),
+                    interactionOptions: northLockInteractionOptions(_isNorthLocked),
                     onTap: (tapPosition, point) {
                       setState(() {
                         _selectedPoint = point;
@@ -245,44 +246,25 @@ class _CustomerMapScreenState extends ConsumerState<CustomerMapScreen> {
                 Positioned(
                   top: 58,
                   right: 16,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () {
-                        setState(() {
-                          _isNorthLocked = !_isNorthLocked;
-                        });
-                        _mapController.rotate(0.0);
+                  child: SafeArea(
+                    top: false,
+                    bottom: false,
+                    child: MapNorthLockButton(
+                      isNorthLocked: _isNorthLocked,
+                      onToggle: () {
+                        if (!mounted) return;
+                        final nextLocked = !_isNorthLocked;
+                        setState(() => _isNorthLocked = nextLocked);
+                        if (nextLocked) {
+                          safeRotateMapToNorth(_mapController);
+                        }
                         AppSnackBar.showInfo(
                           context,
-                          _isNorthLocked ? 'Map locked to True North (0°)' : 'Map rotation unlocked',
+                          nextLocked
+                              ? 'Map locked to North (0°)'
+                              : 'Map rotation unlocked',
                         );
                       },
-                      borderRadius: BorderRadius.circular(30),
-                      child: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: _isNorthLocked ? AppColors.darkPrimaryGold : const Color(0xFF0B1B3D).withOpacity(0.9),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppColors.darkPrimaryGold,
-                            width: _isNorthLocked ? 2 : 1,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.3),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          _isNorthLocked ? Icons.explore : Icons.explore_outlined,
-                          color: _isNorthLocked ? const Color(0xFF0B1B3D) : AppColors.darkPrimaryGold,
-                          size: 22,
-                        ),
-                      ),
                     ),
                   ),
                 ),

@@ -7,21 +7,10 @@ import '../core/theme/app_colors.dart';
 import '../models/farm_models.dart';
 import '../providers/farm_providers.dart';
 import '../utils/app_snackbar.dart';
-
-({Color color, IconData icon}) _loyaltyTierStyle(String tier) {
-  switch (tier.toLowerCase()) {
-    case 'platinum':
-      return (color: const Color(0xFF38BDF8), icon: Icons.workspace_premium_rounded);
-    case 'gold':
-      return (color: AppColors.darkPrimaryGold, icon: Icons.military_tech_rounded);
-    case 'silver':
-      return (color: const Color(0xFFCBD5E1), icon: Icons.shield_rounded);
-    case 'bronze':
-      return (color: const Color(0xFFD97706), icon: Icons.verified_outlined);
-    default:
-      return (color: const Color(0xFF94A3B8), icon: Icons.star_border_rounded);
-  }
-}
+import '../utils/phone_call_helper.dart';
+import '../widgets/loyalty_badge_guide_sheet.dart';
+import '../widgets/loyalty_badge_icon.dart';
+import '../widgets/map_north_lock_button.dart';
 
 Future<void> _showFulfillClaimDialog({
   required BuildContext context,
@@ -148,6 +137,7 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
   String _searchQuery = '';
   String _selectedTierFilter = 'All';
   bool _showMap = true;
+  bool _isNorthLocked = true;
 
   final _intFmt = NumberFormat('#,##0');
   final _dateTimeFmt = DateFormat('MMM dd, yyyy • hh:mm a');
@@ -186,9 +176,12 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
 
     if (shop.hasGps) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        try {
-          _mapController.move(LatLng(shop.latitude!, shop.longitude!), 15.0);
-        } catch (_) {}
+        if (!mounted) return;
+        safeMoveMap(
+          _mapController,
+          LatLng(shop.latitude!, shop.longitude!),
+          15.0,
+        );
       });
     }
   }
@@ -215,6 +208,14 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Badge Guide',
+            icon: const Icon(
+              Icons.info_outline_rounded,
+              color: AppColors.darkPrimaryGold,
+            ),
+            onPressed: () => showLoyaltyBadgeGuideSheet(context),
+          ),
           IconButton(
             tooltip: _showMap ? 'Hide Map' : 'Show Map',
             icon: Icon(
@@ -303,6 +304,9 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
           _buildPendingClaimsTab(
             claimsAsync: claimsAsync,
             pendingClaims: pendingClaims,
+            shopById: {
+              for (final s in (shopsAsync.value ?? <AppUser>[])) s.uid: s,
+            },
             isDark: isDark,
           ),
         ],
@@ -346,6 +350,7 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
                             ? LatLng(shopsWithGps.first.latitude!, shopsWithGps.first.longitude!)
                             : _defaultCenter,
                         initialZoom: 11.5,
+                        interactionOptions: northLockInteractionOptions(_isNorthLocked),
                       ),
                       children: [
                         TileLayer(
@@ -430,11 +435,16 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
                             if (shopsWithGps.isNotEmpty)
                               InkWell(
                                 onTap: () {
-                                  _mapController.move(
+                                  if (!mounted) return;
+                                  safeMoveMap(
+                                    _mapController,
                                     LatLng(shopsWithGps.first.latitude!,
                                         shopsWithGps.first.longitude!),
                                     11.5,
                                   );
+                                  if (_isNorthLocked) {
+                                    safeRotateMapToNorth(_mapController);
+                                  }
                                 },
                                 child: const Text(
                                   'Reset View',
@@ -446,6 +456,32 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
                                 ),
                               ),
                           ],
+                        ),
+                      ),
+                    ),
+                    // Floating North-Up Lock Toggle
+                    Positioned(
+                      top: 54,
+                      right: 14,
+                      child: SafeArea(
+                        top: false,
+                        bottom: false,
+                        child: MapNorthLockButton(
+                          isNorthLocked: _isNorthLocked,
+                          onToggle: () {
+                            if (!mounted) return;
+                            final nextLocked = !_isNorthLocked;
+                            setState(() => _isNorthLocked = nextLocked);
+                            if (nextLocked) {
+                              safeRotateMapToNorth(_mapController);
+                            }
+                            AppSnackBar.showInfo(
+                              context,
+                              nextLocked
+                                  ? 'Map locked to North (0°)'
+                                  : 'Map rotation unlocked',
+                            );
+                          },
                         ),
                       ),
                     ),
@@ -503,18 +539,19 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
                 itemBuilder: (ctx, idx) {
                   final tier = _tierFilters[idx];
                   final selected = _selectedTierFilter == tier;
-                  final style = _loyaltyTierStyle(tier);
+                  final accent = tier == 'All'
+                      ? AppColors.darkPrimaryGold
+                      : loyaltyTierAccentColor(tier);
                   return ChoiceChip(
                     label: Text(tier),
                     selected: selected,
                     onSelected: (_) => setState(() => _selectedTierFilter = tier),
-                    selectedColor: (tier == 'All' ? AppColors.darkPrimaryGold : style.color)
-                        .withValues(alpha: 0.22),
+                    selectedColor: accent.withValues(alpha: 0.22),
                     labelStyle: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: selected
-                          ? (tier == 'All' ? AppColors.darkPrimaryGold : style.color)
+                          ? accent
                           : (isDark ? Colors.white70 : Colors.black87),
                     ),
                   );
@@ -557,7 +594,8 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
                         final shop = filteredShops[idx];
                         final isSelected = shop.uid == _selectedShopUid;
                         final tier = shop.effectiveLoyaltyTier;
-                        final tierStyle = _loyaltyTierStyle(tier);
+                        final tierAccent = loyaltyTierAccentColor(tier);
+                        final tierName = normalizeLoyaltyTier(tier);
                         final pendingEggs = pendingClaimsByCustomer[shop.uid] ?? 0;
 
                         return InkWell(
@@ -642,29 +680,30 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
                                               const SizedBox(width: 6),
                                               Container(
                                                 padding: const EdgeInsets.symmetric(
-                                                    horizontal: 8, vertical: 3),
+                                                    horizontal: 7, vertical: 3),
                                                 decoration: BoxDecoration(
-                                                  color: tierStyle.color
-                                                      .withValues(alpha: 0.16),
+                                                  color: tierAccent
+                                                      .withValues(alpha: 0.14),
                                                   borderRadius: BorderRadius.circular(8),
                                                   border: Border.all(
-                                                    color: tierStyle.color
-                                                        .withValues(alpha: 0.6),
+                                                    color: tierAccent
+                                                        .withValues(alpha: 0.55),
                                                   ),
                                                 ),
                                                 child: Row(
                                                   mainAxisSize: MainAxisSize.min,
                                                   children: [
-                                                    Icon(tierStyle.icon,
-                                                        size: 12,
-                                                        color: tierStyle.color),
-                                                    const SizedBox(width: 4),
+                                                    LoyaltyBadgeIcon(
+                                                      tier: tier,
+                                                      size: LoyaltyBadgeSize.small,
+                                                    ),
+                                                    const SizedBox(width: 5),
                                                     Text(
-                                                      tier,
+                                                      tierName,
                                                       style: TextStyle(
                                                         fontSize: 10,
                                                         fontWeight: FontWeight.bold,
-                                                        color: tierStyle.color,
+                                                        color: tierAccent,
                                                       ),
                                                     ),
                                                   ],
@@ -714,17 +753,39 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
                                         ],
                                       ),
                                     ),
-                                    if (shop.hasGps) ...[
-                                      const SizedBox(width: 6),
-                                      IconButton(
-                                        tooltip: 'Focus on Map',
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(),
-                                        icon: const Icon(Icons.gps_fixed_rounded,
-                                            size: 18, color: Color(0xFF22C55E)),
-                                        onPressed: () => _focusShop(shop),
-                                      ),
-                                    ],
+                                    const SizedBox(width: 4),
+                                    Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          tooltip: 'Call Customer',
+                                          padding: EdgeInsets.zero,
+                                          constraints: const BoxConstraints(),
+                                          icon: Icon(
+                                            Icons.call_rounded,
+                                            size: 19,
+                                            color: PhoneCallHelper.sanitizePhone(shop.phone) != null
+                                                ? const Color(0xFF22C55E)
+                                                : (isDark ? Colors.white24 : Colors.black26),
+                                          ),
+                                          onPressed: () => PhoneCallHelper.callNumber(
+                                            context,
+                                            shop.phone,
+                                          ),
+                                        ),
+                                        if (shop.hasGps) ...[
+                                          const SizedBox(height: 8),
+                                          IconButton(
+                                            tooltip: 'Focus on Map',
+                                            padding: EdgeInsets.zero,
+                                            constraints: const BoxConstraints(),
+                                            icon: const Icon(Icons.gps_fixed_rounded,
+                                                size: 18, color: AppColors.darkPrimaryGold),
+                                            onPressed: () => _focusShop(shop),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 10),
@@ -846,6 +907,7 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
   Widget _buildPendingClaimsTab({
     required AsyncValue<List<EggBagClaim>> claimsAsync,
     required List<EggBagClaim> pendingClaims,
+    required Map<String, AppUser> shopById,
     required bool isDark,
   }) {
     return claimsAsync.when(
@@ -890,6 +952,7 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
           separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (ctx, idx) {
             final claim = pendingClaims[idx];
+            final shopPhone = shopById[claim.customerId]?.phone;
             final createdStr = claim.createdAt != null
                 ? _dateTimeFmt.format(claim.createdAt!)
                 : 'Just now';
@@ -924,6 +987,21 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen>
                           ),
                         ),
                       ),
+                      IconButton(
+                        tooltip: 'Call Customer',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: Icon(
+                          Icons.call_rounded,
+                          size: 19,
+                          color: PhoneCallHelper.sanitizePhone(shopPhone) != null
+                              ? const Color(0xFF22C55E)
+                              : (isDark ? Colors.white24 : Colors.black26),
+                        ),
+                        onPressed: () =>
+                            PhoneCallHelper.callNumber(context, shopPhone),
+                      ),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 3),
@@ -1036,7 +1114,8 @@ class _ShopCustomerDetailScreen extends ConsumerWidget {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final tier = shop.effectiveLoyaltyTier;
-    final tierStyle = _loyaltyTierStyle(tier);
+    final tierAccent = loyaltyTierAccentColor(tier);
+    final tierName = normalizeLoyaltyTier(tier);
     final intFmt = NumberFormat('#,##0');
     final dateTimeFmt = DateFormat('MMM dd, yyyy • hh:mm a');
 
@@ -1116,29 +1195,56 @@ class _ShopCustomerDetailScreen extends ConsumerWidget {
                                 ],
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: tierStyle.color.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: tierStyle.color),
+                            IconButton(
+                              tooltip: 'Call Customer',
+                              icon: Icon(
+                                Icons.call_rounded,
+                                color: PhoneCallHelper.sanitizePhone(shop.phone) !=
+                                        null
+                                    ? const Color(0xFF22C55E)
+                                    : (isDark ? Colors.white24 : Colors.black26),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(tierStyle.icon,
-                                      size: 14, color: tierStyle.color),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    tier,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: tierStyle.color,
+                              onPressed: () => PhoneCallHelper.callNumber(
+                                context,
+                                shop.phone,
+                              ),
+                            ),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => showLoyaltyBadgeGuideSheet(
+                                context,
+                                lifetimeEggsPurchased:
+                                    shop.lifetimeEggsPurchased,
+                                currentTier: tier,
+                                eggBagBalance: shop.eggBagBalance,
+                                eggBagCarryOver: shop.eggBagCarryOver,
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 9, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: tierAccent.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: tierAccent),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    LoyaltyBadgeIcon(
+                                      tier: tier,
+                                      size: LoyaltyBadgeSize.small,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      tierName,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: tierAccent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
@@ -1200,6 +1306,41 @@ class _ShopCustomerDetailScreen extends ConsumerWidget {
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF6EE7B7),
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => showLoyaltyBadgeGuideSheet(
+                                context,
+                                lifetimeEggsPurchased:
+                                    shop.lifetimeEggsPurchased,
+                                currentTier: tier,
+                                eggBagBalance: shop.eggBagBalance,
+                                eggBagCarryOver: shop.eggBagCarryOver,
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.10),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.info_outline_rounded,
+                                        size: 13, color: Color(0xFF6EE7B7)),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Badge Guide',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF6EE7B7),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../core/theme/app_colors.dart';
 import '../models/farm_models.dart';
 import '../providers/farm_providers.dart';
+import 'scrollable_chart_viewport.dart';
 
 class FlockDailyPoint {
   final DateTime date;
@@ -448,13 +449,13 @@ class _FlockSizeChartCardState extends ConsumerState<FlockSizeChartCard> {
 
           final double minX = n == 1 ? -1.0 : 0.0;
           final double maxX = n == 1 ? 1.0 : math.max((n - 1).toDouble(), 1.0);
-          final int xStep =
-              n <= 5 ? 1 : math.max(((n - 1) / 4.0).ceil(), 1);
+          final onSurfaceColor = Theme.of(context).colorScheme.onSurface;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildHeader(
+                context: context,
                 isDark: isDark,
                 displayedCount: latestCount,
                 netChange: netChange,
@@ -471,11 +472,11 @@ class _FlockSizeChartCardState extends ConsumerState<FlockSizeChartCard> {
                 activeScale: selectedScale,
                 primaryGreen: primaryGreen,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
               if (points.isEmpty)
                 SizedBox(
-                  height: 250,
+                  height: 255,
                   child: Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -507,233 +508,206 @@ class _FlockSizeChartCardState extends ConsumerState<FlockSizeChartCard> {
                   ),
                 )
               else
-                SizedBox(
-                  height: 250,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 10, right: 14),
-                    child: LineChart(
-                      LineChartData(
-                        minX: minX,
-                        maxX: maxX,
-                        minY: yMetrics.minY,
-                        maxY: yMetrics.maxY,
-                        gridData: FlGridData(
-                          show: true,
-                          drawVerticalLine: false,
-                          horizontalInterval: yMetrics.interval,
-                          getDrawingHorizontalLine: (_) => FlLine(
+                HorizontalScrollableChartViewport(
+                  height: 255,
+                  minY: yMetrics.minY,
+                  maxY: yMetrics.maxY,
+                  yInterval: yMetrics.interval,
+                  yLabelBuilder: (value) =>
+                      FlockSizeChartCard.formatYAxisTick(value, selectedScale),
+                  pointCount: n,
+                  slotWidth: 62.0,
+                  bottomReservedSize: 36.0,
+                  topPadding: 12.0,
+                  scrollKey: 'flock_${effectiveRange}_$selectedScale',
+                  isDark: isDark,
+                  chartBuilder: (plotWidth) => LineChart(
+                    LineChartData(
+                      minX: minX,
+                      maxX: maxX,
+                      minY: yMetrics.minY,
+                      maxY: yMetrics.maxY,
+                      gridData: FlGridData(
+                        show: true,
+                        drawVerticalLine: false,
+                        horizontalInterval: yMetrics.interval,
+                        getDrawingHorizontalLine: (_) => FlLine(
+                          color: (isDark ? Colors.white : Colors.black)
+                              .withValues(alpha: 0.10),
+                          strokeWidth: 1,
+                          dashArray: const [4, 4],
+                        ),
+                      ),
+                      borderData: FlBorderData(
+                        show: true,
+                        border: Border(
+                          left: BorderSide(
                             color: (isDark ? Colors.white : Colors.black)
-                                .withValues(alpha: 0.10),
-                            strokeWidth: 1,
-                            dashArray: const [4, 4],
+                                .withValues(alpha: 0.16),
+                            width: 1,
+                          ),
+                          bottom: BorderSide(
+                            color: (isDark ? Colors.white : Colors.black)
+                                .withValues(alpha: 0.16),
+                            width: 1,
                           ),
                         ),
-                        borderData: FlBorderData(
-                          show: true,
-                          border: Border(
-                            left: BorderSide(
-                              color: (isDark ? Colors.white : Colors.black)
-                                  .withValues(alpha: 0.16),
-                              width: 1,
-                            ),
-                            bottom: BorderSide(
-                              color: (isDark ? Colors.white : Colors.black)
-                                  .withValues(alpha: 0.16),
-                              width: 1,
-                            ),
-                          ),
+                      ),
+                      titlesData: FlTitlesData(
+                        topTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
                         ),
-                        titlesData: FlTitlesData(
-                          topTitles: const AxisTitles(
-                            sideTitles: SideTitles(showTitles: false),
-                          ),
-                          rightTitles: const AxisTitles(
-                            sideTitles: SideTitles(showTitles: false),
-                          ),
-                          leftTitles: AxisTitles(
-                            sideTitles: SideTitles(
-                              showTitles: true,
-                              reservedSize: 48,
-                              interval: yMetrics.interval,
-                              getTitlesWidget: (value, meta) {
-                                if (value < yMetrics.minY - 0.001 ||
-                                    value > yMetrics.maxY + 0.001) {
-                                  return const SizedBox.shrink();
-                                }
-                                return SideTitleWidget(
-                                  meta: meta,
-                                  space: 6,
-                                  child: Text(
-                                    FlockSizeChartCard.formatYAxisTick(
-                                      value,
-                                      selectedScale,
-                                    ),
-                                    textAlign: TextAlign.right,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures()
-                                      ],
-                                      color: isDark
-                                          ? const Color(0xFF94A3B8)
-                                          : const Color(0xFF64748B),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          bottomTitles: AxisTitles(
-                            sideTitles: SideTitles(
-                              showTitles: true,
-                              reservedSize: 28,
-                              interval: 1,
-                              getTitlesWidget: (value, meta) {
-                                final idx = value.round();
-                                if ((value - idx).abs() > 0.01 ||
-                                    idx < 0 ||
-                                    idx >= n) {
-                                  return const SizedBox.shrink();
-                                }
-                                if (n > 1 && idx % xStep != 0) {
-                                  return const SizedBox.shrink();
-                                }
-                                return SideTitleWidget(
-                                  meta: meta,
-                                  space: 6,
-                                  child: Text(
-                                    xDateFmt.format(points[idx].date),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.clip,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w500,
-                                      color: isDark
-                                          ? const Color(0xFF94A3B8)
-                                          : const Color(0xFF64748B),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
+                        rightTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
                         ),
-                        lineTouchData: LineTouchData(
-                          enabled: true,
-                          handleBuiltInTouches: true,
-                          getTouchedSpotIndicator: (barData, spotIndexes) {
-                            return spotIndexes.map((_) {
-                              return TouchedSpotIndicatorData(
-                                FlLine(
-                                  color: primaryGreen.withValues(alpha: 0.45),
-                                  strokeWidth: 1.2,
-                                  dashArray: const [3, 3],
-                                ),
-                                FlDotData(
-                                  show: true,
-                                  getDotPainter: (spot, pct, bar, idx) =>
-                                      FlDotCirclePainter(
-                                    radius: 4.5,
-                                    color: primaryGreen,
-                                    strokeWidth: 2,
-                                    strokeColor: Colors.white,
+                        leftTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
+                        ),
+                        bottomTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: 36,
+                            interval: 1,
+                            getTitlesWidget: (value, meta) {
+                              final idx = value.round();
+                              if ((value - idx).abs() > 0.01 ||
+                                  idx < 0 ||
+                                  idx >= n) {
+                                return const SizedBox.shrink();
+                              }
+                              return SideTitleWidget(
+                                meta: meta,
+                                space: 8,
+                                child: Text(
+                                  xDateFmt.format(points[idx].date),
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: onSurfaceColor.withValues(alpha: 0.85),
                                   ),
                                 ),
                               );
-                            }).toList();
-                          },
-                          touchTooltipData: LineTouchTooltipData(
-                            fitInsideHorizontally: true,
-                            fitInsideVertically: true,
-                            tooltipBorderRadius: BorderRadius.circular(10),
-                            getTooltipColor: (_) => const Color(0xFF0F172A),
-                            getTooltipItems: (touchedSpots) {
-                              return touchedSpots.map((touched) {
-                                final idx = touched.spotIndex.clamp(0, n - 1);
-                                final pt = points[idx];
-                                final delta = pt.deltaFromPrevious;
-                                final deltaText = delta == null
-                                    ? ''
-                                    : (delta > 0
-                                        ? '\n+${_intFmt.format(delta)} Hens'
-                                        : delta < 0
-                                            ? '\n${_intFmt.format(delta)} Hens'
-                                            : '\nNo change');
-                                final deltaColor = delta == null || delta == 0
-                                    ? const Color(0xFF94A3B8)
-                                    : (delta > 0
-                                        ? const Color(0xFF6EE7B7)
-                                        : mutedRed);
-
-                                return LineTooltipItem(
-                                  '${tooltipDateFmt.format(pt.date)}\n',
-                                  const TextStyle(
-                                    color: Color(0xFFCBD5E1),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                  children: [
-                                    TextSpan(
-                                      text: '${_intFmt.format(pt.count)} Hens',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold,
-                                        fontFeatures: [
-                                          FontFeature.tabularFigures()
-                                        ],
-                                      ),
-                                    ),
-                                    if (deltaText.isNotEmpty)
-                                      TextSpan(
-                                        text: deltaText,
-                                        style: TextStyle(
-                                          color: deltaColor,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                  ],
-                                );
-                              }).toList();
                             },
                           ),
                         ),
-                        lineBarsData: [
-                          LineChartBarData(
-                            spots: spots,
-                            isCurved: n > 2,
-                            preventCurveOverShooting: true,
-                            curveSmoothness: 0.25,
-                            color: primaryGreen,
-                            barWidth: 2.5,
-                            isStrokeCapRound: true,
-                            dotData: FlDotData(
-                              show: n <= 12,
-                              getDotPainter: (spot, pct, bar, idx) =>
-                                  FlDotCirclePainter(
-                                radius: n == 1 ? 5.0 : 3.0,
-                                color: primaryGreen,
-                                strokeWidth: 1.5,
-                                strokeColor: isDark
-                                    ? AppColors.darkCardSurface
-                                    : Colors.white,
+                      ),
+                      lineTouchData: LineTouchData(
+                        enabled: true,
+                        handleBuiltInTouches: true,
+                        getTouchedSpotIndicator: (barData, spotIndexes) {
+                          return spotIndexes.map((_) {
+                            return TouchedSpotIndicatorData(
+                              FlLine(
+                                color: primaryGreen.withValues(alpha: 0.45),
+                                strokeWidth: 1.2,
+                                dashArray: const [3, 3],
                               ),
-                            ),
-                            belowBarData: BarAreaData(
-                              show: true,
-                              gradient: LinearGradient(
-                                colors: [
-                                  primaryGreen.withValues(alpha: 0.24),
-                                  primaryGreen.withValues(alpha: 0.0),
+                              FlDotData(
+                                show: true,
+                                getDotPainter: (spot, pct, bar, idx) =>
+                                    FlDotCirclePainter(
+                                  radius: 4.5,
+                                  color: primaryGreen,
+                                  strokeWidth: 2,
+                                  strokeColor: Colors.white,
+                                ),
+                              ),
+                            );
+                          }).toList();
+                        },
+                        touchTooltipData: LineTouchTooltipData(
+                          fitInsideHorizontally: true,
+                          fitInsideVertically: true,
+                          tooltipBorderRadius: BorderRadius.circular(10),
+                          getTooltipColor: (_) => const Color(0xFF0F172A),
+                          getTooltipItems: (touchedSpots) {
+                            return touchedSpots.map((touched) {
+                              final idx = touched.spotIndex.clamp(0, n - 1);
+                              final pt = points[idx];
+                              final delta = pt.deltaFromPrevious;
+                              final deltaText = delta == null
+                                  ? ''
+                                  : (delta > 0
+                                      ? '\n+${_intFmt.format(delta)} Hens'
+                                      : delta < 0
+                                          ? '\n${_intFmt.format(delta)} Hens'
+                                          : '\nNo change');
+                              final deltaColor = delta == null || delta == 0
+                                  ? const Color(0xFF94A3B8)
+                                  : (delta > 0
+                                      ? const Color(0xFF6EE7B7)
+                                      : mutedRed);
+
+                              return LineTooltipItem(
+                                '${tooltipDateFmt.format(pt.date)}\n',
+                                const TextStyle(
+                                  color: Color(0xFFCBD5E1),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                children: [
+                                  TextSpan(
+                                    text: '${_intFmt.format(pt.count)} Hens',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures()
+                                      ],
+                                    ),
+                                  ),
+                                  if (deltaText.isNotEmpty)
+                                    TextSpan(
+                                      text: deltaText,
+                                      style: TextStyle(
+                                        color: deltaColor,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                 ],
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                              ),
+                              );
+                            }).toList();
+                          },
+                        ),
+                      ),
+                      lineBarsData: [
+                        LineChartBarData(
+                          spots: spots,
+                          isCurved: n > 2,
+                          preventCurveOverShooting: true,
+                          curveSmoothness: 0.25,
+                          color: primaryGreen,
+                          barWidth: 2.5,
+                          isStrokeCapRound: true,
+                          dotData: FlDotData(
+                            show: n <= 12,
+                            getDotPainter: (spot, pct, bar, idx) =>
+                                FlDotCirclePainter(
+                              radius: n == 1 ? 5.0 : 3.0,
+                              color: primaryGreen,
+                              strokeWidth: 1.5,
+                              strokeColor: isDark
+                                  ? AppColors.darkCardSurface
+                                  : Colors.white,
                             ),
                           ),
-                        ],
-                      ),
+                          belowBarData: BarAreaData(
+                            show: true,
+                            gradient: LinearGradient(
+                              colors: [
+                                primaryGreen.withValues(alpha: 0.24),
+                                primaryGreen.withValues(alpha: 0.0),
+                              ],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -745,6 +719,7 @@ class _FlockSizeChartCardState extends ConsumerState<FlockSizeChartCard> {
   }
 
   Widget _buildHeader({
+    BuildContext? context,
     required bool isDark,
     required int displayedCount,
     required int netChange,
@@ -759,37 +734,34 @@ class _FlockSizeChartCardState extends ConsumerState<FlockSizeChartCard> {
     final changeStr = netChange > 0
         ? '+${_intFmt.format(netChange)}'
         : _intFmt.format(netChange);
+    final onSurface = context != null
+        ? Theme.of(context).colorScheme.onSurface
+        : (isDark ? Colors.white : AppColors.lightNavy);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Flock Size Over Time',
-                overflow: TextOverflow.ellipsis,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : AppColors.lightNavy,
-                ),
-              ),
-            ),
-            if (unitHint.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              Text(
-                didAutoFallback ? '$unitHint • All' : unitHint,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: isDark ? Colors.white54 : Colors.black54,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ],
+        Text(
+          'Flock Size Over Time',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: onSurface,
+          ),
         ),
+        if (unitHint.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            '${didAutoFallback ? '$unitHint • All' : unitHint} • ← Swipe chart left/right to view history',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              color: onSurface.withValues(alpha: 0.65),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         Row(
           children: [
