@@ -213,6 +213,36 @@ class ShareTransaction {
   }
 }
 
+int quarterForMonth(int month) => ((month - 1) ~/ 3) + 1;
+
+String quarterKey(int year, int quarter) => '$year-Q$quarter';
+
+List<String> coveredMonthsForQuarter(int year, int quarter) {
+  final startMonth = (quarter - 1) * 3 + 1;
+  return List.generate(3, (i) {
+    final m = startMonth + i;
+    return '$year-${m.toString().padLeft(2, '0')}';
+  });
+}
+
+String quarterRangeLabel(int quarter) {
+  switch (quarter) {
+    case 1:
+      return 'Jan - Mar';
+    case 2:
+      return 'Apr - Jun';
+    case 3:
+      return 'Jul - Sep';
+    case 4:
+      return 'Oct - Dec';
+    default:
+      return '';
+  }
+}
+
+String quarterDisplayLabel(int year, int quarter) =>
+    'Q$quarter $year (${quarterRangeLabel(quarter)})';
+
 class MonthlyProfitLog {
   final String monthKey;
   final int year;
@@ -231,6 +261,15 @@ class MonthlyProfitLog {
   final String confirmedBy;
   final DateTime? confirmedAt;
 
+  // Quarterly fields (null-safe defaults for legacy monthly docs)
+  final String period;
+  final String periodType; // 'quarterly' | 'monthly'
+  final int? quarter;
+  final List<String> coveredMonths;
+  final DateTime? paidAt;
+  final double totalProfit;
+  final double dividendPool;
+
   const MonthlyProfitLog({
     required this.monthKey,
     required this.year,
@@ -248,15 +287,44 @@ class MonthlyProfitLog {
     this.status = 'confirmed',
     this.confirmedBy = '',
     this.confirmedAt,
-  });
+    this.period = '',
+    this.periodType = 'monthly',
+    this.quarter,
+    this.coveredMonths = const [],
+    this.paidAt,
+    double? totalProfit,
+    double? dividendPool,
+  })  : totalProfit = totalProfit ?? confirmedProfit,
+        dividendPool = dividendPool ?? totalAllocatedInvestorPayout;
 
   bool get isConfirmed => status == 'confirmed';
+  bool get isQuarterly =>
+      periodType == 'quarterly' || quarter != null || monthKey.contains('-Q');
+
+  String get effectivePeriodKey => period.isNotEmpty ? period : monthKey;
+
+  DateTime? get effectivePaidDate => paidAt ?? confirmedAt;
 
   factory MonthlyProfitLog.fromMap(Map<String, dynamic> data, String id) {
+    final key = (data['monthKey'] ?? data['period'] ?? id).toString();
+    final confProfit = (data['confirmedProfit'] as num?)?.toDouble() ?? 0.0;
+    final allocatedPool =
+        (data['totalAllocatedInvestorPayout'] as num?)?.toDouble() ?? 0.0;
+    final rawCovered = data['coveredMonths'];
+    final covered = rawCovered is List
+        ? rawCovered.map((e) => e.toString()).toList()
+        : <String>[];
+    final parsedQuarter = (data['quarter'] as num?)?.toInt();
+    final rawPeriodType = (data['periodType'] ?? '').toString();
+    final resolvedType = rawPeriodType.isNotEmpty
+        ? rawPeriodType
+        : (parsedQuarter != null || key.contains('-Q') ? 'quarterly' : 'monthly');
+
     return MonthlyProfitLog(
-      monthKey: (data['monthKey'] ?? id).toString(),
+      monthKey: key,
       year: (data['year'] as num?)?.toInt() ?? DateTime.now().year,
-      month: (data['month'] as num?)?.toInt() ?? 1,
+      month: (data['month'] as num?)?.toInt() ??
+          (parsedQuarter != null ? ((parsedQuarter - 1) * 3 + 1) : 1),
       periodLabel: (data['periodLabel'] ?? id).toString(),
       systemCalculatedRevenue:
           (data['systemCalculatedRevenue'] as num?)?.toDouble() ?? 0.0,
@@ -264,7 +332,7 @@ class MonthlyProfitLog {
           (data['systemCalculatedExpenses'] as num?)?.toDouble() ?? 0.0,
       systemCalculatedProfit:
           (data['systemCalculatedProfit'] as num?)?.toDouble() ?? 0.0,
-      confirmedProfit: (data['confirmedProfit'] as num?)?.toDouble() ?? 0.0,
+      confirmedProfit: confProfit,
       adjustmentReason: (data['adjustmentReason'] ?? '').toString(),
       companyValuationSnapshot:
           (data['companyValuationSnapshot'] as num?)?.toDouble() ?? 5000000.0,
@@ -272,11 +340,17 @@ class MonthlyProfitLog {
           (data['investorPoolPercentSnapshot'] as num?)?.toDouble() ?? 20.0,
       investorPoolLimitSnapshot:
           (data['investorPoolLimitSnapshot'] as num?)?.toInt() ?? 10000,
-      totalAllocatedInvestorPayout:
-          (data['totalAllocatedInvestorPayout'] as num?)?.toDouble() ?? 0.0,
+      totalAllocatedInvestorPayout: allocatedPool,
       status: (data['status'] ?? 'confirmed').toString(),
       confirmedBy: (data['confirmedBy'] ?? '').toString(),
       confirmedAt: parseEquityDateTime(data['confirmedAt']),
+      period: (data['period'] ?? key).toString(),
+      periodType: resolvedType,
+      quarter: parsedQuarter,
+      coveredMonths: covered,
+      paidAt: parseEquityDateTime(data['paidAt']),
+      totalProfit: (data['totalProfit'] as num?)?.toDouble() ?? confProfit,
+      dividendPool: (data['dividendPool'] as num?)?.toDouble() ?? allocatedPool,
     );
   }
 }
@@ -296,6 +370,10 @@ class ShareholderMonthlyDividend {
   final String? settlementId;
   final DateTime? createdAt;
   final DateTime? paidAt;
+  final String? period;
+  final String? periodType;
+  final int? quarter;
+  final List<String> coveredMonths;
 
   const ShareholderMonthlyDividend({
     required this.id,
@@ -312,6 +390,10 @@ class ShareholderMonthlyDividend {
     this.settlementId,
     this.createdAt,
     this.paidAt,
+    this.period,
+    this.periodType,
+    this.quarter,
+    this.coveredMonths = const [],
   });
 
   bool get isPaid => payoutStatus == 'paid';
@@ -320,9 +402,14 @@ class ShareholderMonthlyDividend {
     Map<String, dynamic> data,
     String id,
   ) {
+    final rawCovered = data['coveredMonths'];
+    final covered = rawCovered is List
+        ? rawCovered.map((e) => e.toString()).toList()
+        : <String>[];
+
     return ShareholderMonthlyDividend(
       id: id,
-      monthKey: (data['monthKey'] ?? '').toString(),
+      monthKey: (data['monthKey'] ?? data['period'] ?? '').toString(),
       year: (data['year'] as num?)?.toInt() ?? DateTime.now().year,
       periodLabel: (data['periodLabel'] ?? '').toString(),
       shareholderUid: (data['shareholderUid'] ?? '').toString(),
@@ -338,8 +425,50 @@ class ShareholderMonthlyDividend {
       settlementId: data['settlementId']?.toString(),
       createdAt: parseEquityDateTime(data['createdAt']),
       paidAt: parseEquityDateTime(data['paidAt']),
+      period: data['period']?.toString(),
+      periodType: data['periodType']?.toString(),
+      quarter: (data['quarter'] as num?)?.toInt(),
+      coveredMonths: covered,
     );
   }
+}
+
+class QuarterlyMonthBreakdown {
+  final int year;
+  final int month;
+  final String monthKey;
+  final String monthLabel;
+  final double revenue;
+  final double expenses;
+
+  const QuarterlyMonthBreakdown({
+    required this.year,
+    required this.month,
+    required this.monthKey,
+    required this.monthLabel,
+    required this.revenue,
+    required this.expenses,
+  });
+
+  double get netProfit => revenue - expenses;
+}
+
+class QuarterlyLedgerCalculation {
+  final int year;
+  final int quarter;
+  final List<QuarterlyMonthBreakdown> months;
+  final double totalRevenue;
+  final double totalExpenses;
+
+  const QuarterlyLedgerCalculation({
+    required this.year,
+    required this.quarter,
+    required this.months,
+    required this.totalRevenue,
+    required this.totalExpenses,
+  });
+
+  double get netProfit => totalRevenue - totalExpenses;
 }
 
 class DividendSettlement {

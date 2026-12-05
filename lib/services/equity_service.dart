@@ -850,7 +850,7 @@ class EquityService {
     );
   }
 
-  // ==================== MONTHLY PROFIT CALCULATION & CONFIRMATION ====================
+  // ==================== MONTHLY & QUARTERLY PROFIT CALCULATION ====================
 
   Future<CycleFinancialCalculation> calculateMonthlyLedger(
     int year,
@@ -859,6 +859,94 @@ class EquityService {
     final start = DateTime(year, month, 1);
     final end = DateTime(year, month + 1, 0);
     return calculateCycleFinancials(start, end);
+  }
+
+  Future<QuarterlyLedgerCalculation> calculateQuarterlyLedger(
+    int year,
+    int quarter,
+  ) async {
+    final startMonth = (quarter - 1) * 3 + 1;
+    final ledgerSnap = await _firestore.collection('financial_ledger').get();
+
+    final revByMonth = {0: 0.0, 1: 0.0, 2: 0.0};
+    final expByMonth = {0: 0.0, 1: 0.0, 2: 0.0};
+
+    for (final doc in ledgerSnap.docs) {
+      final data = doc.data();
+      final ts = parseEquityDateTime(data['timestamp']);
+      if (ts == null || ts.year != year) continue;
+      final offset = ts.month - startMonth;
+      if (offset < 0 || offset > 2) continue;
+
+      final amount = (data['amount'] as num?)?.toDouble() ?? 0.0;
+      final type = (data['type'] ?? '').toString().toLowerCase();
+      if (type == 'income') {
+        revByMonth[offset] = (revByMonth[offset] ?? 0.0) + amount;
+      } else if (type == 'expense') {
+        expByMonth[offset] = (expByMonth[offset] ?? 0.0) + amount;
+      }
+    }
+
+    final months = List.generate(3, (i) {
+      final m = startMonth + i;
+      final mKey = '$year-${m.toString().padLeft(2, '0')}';
+      final mLabel = DateFormat('MMMM yyyy').format(DateTime(year, m));
+      return QuarterlyMonthBreakdown(
+        year: year,
+        month: m,
+        monthKey: mKey,
+        monthLabel: mLabel,
+        revenue: revByMonth[i] ?? 0.0,
+        expenses: expByMonth[i] ?? 0.0,
+      );
+    });
+
+    final totalRev = months.fold<double>(0.0, (s, m) => s + m.revenue);
+    final totalExp = months.fold<double>(0.0, (s, m) => s + m.expenses);
+
+    return QuarterlyLedgerCalculation(
+      year: year,
+      quarter: quarter,
+      months: months,
+      totalRevenue: totalRev,
+      totalExpenses: totalExp,
+    );
+  }
+
+  /// Checks whether a quarter (or any of its 3 covered months) already has a confirmed payout record.
+  static MonthlyProfitLog? findLockingRecordForQuarter({
+    required List<MonthlyProfitLog> logs,
+    required int year,
+    required int quarter,
+  }) {
+    final qKey = quarterKey(year, quarter);
+    final covered = coveredMonthsForQuarter(year, quarter);
+    for (final log in logs) {
+      if (!log.isConfirmed) continue;
+      if (log.monthKey == qKey || log.period == qKey) return log;
+      if (covered.contains(log.monthKey)) return log;
+      if (log.coveredMonths.any((m) => covered.contains(m))) return log;
+    }
+    return null;
+  }
+
+  /// Checks whether a specific month (via legacy monthly log or its parent quarter) has paid/confirmed dividends.
+  static MonthlyProfitLog? findLockingRecordForMonth({
+    required List<MonthlyProfitLog> logs,
+    required int year,
+    required int month,
+  }) {
+    final mKey = '$year-${month.toString().padLeft(2, '0')}';
+    final q = quarterForMonth(month);
+    final qKey = quarterKey(year, q);
+    for (final log in logs) {
+      if (!log.isConfirmed) continue;
+      if (log.monthKey == mKey || log.monthKey == qKey || log.period == qKey) {
+        return log;
+      }
+      if (log.coveredMonths.contains(mKey)) return log;
+    }
+    return null;
   }
 
   Future<CycleFinancialCalculation> calculateCycleFinancials(
@@ -1020,6 +1108,8 @@ class EquityService {
         logRef,
         {
           'monthKey': monthKey,
+          'period': monthKey,
+          'periodType': 'monthly',
           'year': year,
           'month': month,
           'periodLabel': periodLabel,
@@ -1027,14 +1117,170 @@ class EquityService {
           'systemCalculatedExpenses': systemExpenses,
           'systemCalculatedProfit': systemProfit,
           'confirmedProfit': confirmedProfit,
+          'totalProfit': confirmedProfit,
           'adjustmentReason': adjustmentReason.trim(),
           'companyValuationSnapshot': config.companyValuationLkr,
           'investorPoolPercentSnapshot': config.investorPoolPercent,
           'investorPoolLimitSnapshot': config.investorPoolLimit,
           'totalAllocatedInvestorPayout': totalAllocatedInvestorPayout,
+          'dividendPool': totalAllocatedInvestorPayout,
           'status': 'confirmed',
           'confirmedBy': adminUid,
           'confirmedAt': FieldValue.serverTimestamp(),
+          'paidAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+    });
+
+    await syncShareholderSummary();
+  }
+
+  /// Atomic Quarterly Dividend Distribution with strict duplicate-payment lock
+  /// across both `yyyy-QQ` and its 3 `yyyy-MM` documents.
+  Future<void> confirmQuarterlyProfitAndDistribute({
+    required int year,
+    required int quarter,
+    required double systemRevenue,
+    required double systemExpenses,
+    required double confirmedProfit,
+    String adjustmentReason = '',
+  }) async {
+    if (quarter < 1 || quarter > 4) {
+      throw Exception('Invalid quarter ($quarter). Must be Q1–Q4.');
+    }
+    if (confirmedProfit <= 0) {
+      throw Exception(
+        'Quarterly profit must be greater than zero before distributing shareholder dividends.',
+      );
+    }
+
+    final qKey = quarterKey(year, quarter);
+    final coveredMonths = coveredMonthsForQuarter(year, quarter);
+    final periodLabel = quarterDisplayLabel(year, quarter);
+    final startMonth = (quarter - 1) * 3 + 1;
+    final systemProfit = systemRevenue - systemExpenses;
+    final adminUid = FirebaseAuth.instance.currentUser?.uid ?? 'admin';
+
+    // Query active shareholders prior to transaction (no composite index)
+    final holdersSnap =
+        await shareholdersCol.where('status', isEqualTo: 'active').get();
+    final activeIds = holdersSnap.docs.map((d) => d.id).toList();
+
+    await _firestore.runTransaction((transaction) async {
+      final eqSnap = await transaction.get(equityDocRef);
+      final quarterRef = monthlyProfitLogsCol.doc(qKey);
+      final quarterSnap = await transaction.get(quarterRef);
+
+      if (quarterSnap.exists && quarterSnap.data()?['status'] == 'confirmed') {
+        throw Exception(
+          'Dividends for Q$quarter $year ($qKey) have already been distributed. Re-distribution is locked.',
+        );
+      }
+
+      // Guard against overlapping legacy monthly distributions inside this quarter
+      for (final mKey in coveredMonths) {
+        final mSnap = await transaction.get(monthlyProfitLogsCol.doc(mKey));
+        if (mSnap.exists && mSnap.data()?['status'] == 'confirmed') {
+          throw Exception(
+            'Cannot distribute $qKey: month $mKey inside Q$quarter $year was already confirmed/paid.',
+          );
+        }
+      }
+
+      // Read all active shareholder docs FIRST inside transaction
+      final List<ShareholderProfile> liveHolders = [];
+      for (final uid in activeIds) {
+        final hSnap = await transaction.get(shareholdersCol.doc(uid));
+        if (hSnap.exists && hSnap.data() != null) {
+          final profile = ShareholderProfile.fromMap(hSnap.data()!, uid);
+          if (profile.isActive && profile.sharesOwned > 0) {
+            liveHolders.add(profile);
+          }
+        }
+      }
+
+      final config = eqSnap.exists && eqSnap.data() != null
+          ? EquityConfig.fromMap(eqSnap.data()!)
+          : const EquityConfig();
+
+      double totalAllocatedInvestorPayout = 0.0;
+
+      for (final holder in liveHolders) {
+        final dividendAmount = calculateProportionalMonthlyDividend(
+          confirmedMonthlyProfit: confirmedProfit,
+          investorPoolPercent: config.investorPoolPercent,
+          sharesOwned: holder.sharesOwned,
+          investorPoolLimit: config.investorPoolLimit,
+        );
+        final ownershipPct = holder.ownershipPercentage(config.totalShares);
+        totalAllocatedInvestorPayout += dividendAmount;
+
+        final divRef =
+            shareholderMonthlyDividendsCol.doc('${qKey}_${holder.uid}');
+        transaction.set(
+          divRef,
+          {
+            'monthKey': qKey,
+            'period': qKey,
+            'periodType': 'quarterly',
+            'year': year,
+            'quarter': quarter,
+            'coveredMonths': coveredMonths,
+            'periodLabel': periodLabel,
+            'shareholderUid': holder.uid,
+            'shareholderName': holder.name,
+            'sharesSnapshot': holder.sharesOwned,
+            'ownershipPctSnapshot': ownershipPct,
+            'confirmedMonthlyProfitSnapshot': confirmedProfit,
+            'dividendAmountLkr': dividendAmount,
+            'payoutStatus': 'unpaid',
+            'settlementId': null,
+            'createdAt': FieldValue.serverTimestamp(),
+            'paidAt': null,
+          },
+          SetOptions(merge: true),
+        );
+
+        transaction.set(
+          shareholdersCol.doc(holder.uid),
+          {
+            'unpaidDividendBalanceLkr':
+                holder.unpaidDividendBalanceLkr + dividendAmount,
+            'totalDividendsEarnedLkr':
+                holder.totalDividendsEarnedLkr + dividendAmount,
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+      }
+
+      transaction.set(
+        quarterRef,
+        {
+          'monthKey': qKey,
+          'period': qKey,
+          'periodType': 'quarterly',
+          'year': year,
+          'month': startMonth,
+          'quarter': quarter,
+          'coveredMonths': coveredMonths,
+          'periodLabel': periodLabel,
+          'systemCalculatedRevenue': systemRevenue,
+          'systemCalculatedExpenses': systemExpenses,
+          'systemCalculatedProfit': systemProfit,
+          'confirmedProfit': confirmedProfit,
+          'totalProfit': confirmedProfit,
+          'adjustmentReason': adjustmentReason.trim(),
+          'companyValuationSnapshot': config.companyValuationLkr,
+          'investorPoolPercentSnapshot': config.investorPoolPercent,
+          'investorPoolLimitSnapshot': config.investorPoolLimit,
+          'totalAllocatedInvestorPayout': totalAllocatedInvestorPayout,
+          'dividendPool': totalAllocatedInvestorPayout,
+          'status': 'confirmed',
+          'confirmedBy': adminUid,
+          'confirmedAt': FieldValue.serverTimestamp(),
+          'paidAt': FieldValue.serverTimestamp(),
         },
         SetOptions(merge: true),
       );

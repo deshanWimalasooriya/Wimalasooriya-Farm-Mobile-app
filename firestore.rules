@@ -1,0 +1,213 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDocExists() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userRole() {
+      return userDocExists()
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '').lower()
+        : '';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        userRole().matches('.*admin.*') ||
+        userRole().matches('.*manager.*') ||
+        userRole().matches('.*owner.*')
+      );
+    }
+
+    // Users & Customer Loyalty Profiles
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow delete: if isAdmin();
+
+      // Customers can read/update their own basic shop info and can ONLY
+      // atomically decrement (never increment) their own eggBagBalance when claiming.
+      // Admin has full update access.
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == uid &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'role',
+          'loyaltyPoints',
+          'lifetimeEggsPurchased',
+          'loyaltyTier',
+          'eggBagCarryOver',
+          'totalEggBagClaimed'
+        ]) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['eggBagBalance']) ||
+          (
+            request.resource.data.eggBagBalance is int &&
+            request.resource.data.eggBagBalance >= 0 &&
+            request.resource.data.eggBagBalance < resource.data.get('eggBagBalance', 0)
+          )
+        )
+      );
+    }
+
+    // Egg Bag Claims (`egg_bag_claims`)
+    match /egg_bag_claims/{claimId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.customerId == request.auth.uid
+      );
+      allow create: if isSignedIn() && (
+        isAdmin() || (
+          request.resource.data.customerId == request.auth.uid &&
+          request.resource.data.status == 'pending' &&
+          request.resource.data.claimedCount is int &&
+          request.resource.data.claimedCount > 0
+        )
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    // Customer Orders (`orders`)
+    match /orders/{orderId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.customerId == request.auth.uid
+      );
+      allow create: if isSignedIn() && (
+        isAdmin() ||
+        request.resource.data.customerId == request.auth.uid
+      );
+      allow update: if isSignedIn() && (
+        isAdmin() || (
+          resource.data.customerId == request.auth.uid &&
+          resource.data.status == 'Pending' &&
+          request.resource.data.status == 'Cancelled'
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Notifications
+    match /notifications/{notifId} {
+      allow read, update: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.recipientId == request.auth.uid
+      );
+      allow create: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+
+    // Farm settings & remote version control (`farm_settings/main_settings`)
+    match /farm_settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /farm_metrics/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /catalogs/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Financial Ledger, Egg Logs & Operational Collections (Admin-managed)
+    match /financial_ledger/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /egg_logs/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /flock_ledger/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /feed_medicine_logs/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /workers/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /labor_groups/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /salary_payments/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /daily_tasks/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /bulk_orders/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /vehicles/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /vehicle_groups/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Shareholder & Equity Collections
+    match /equity_config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    match /shareholders/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if isAdmin();
+    }
+    match /monthly_profit_logs/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    match /shareholder_monthly_dividends/{docId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.shareholderUid == request.auth.uid
+      );
+      allow write: if isAdmin();
+    }
+    match /dividend_settlements/{docId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.shareholderUid == request.auth.uid
+      );
+      allow write: if isAdmin();
+    }
+    match /share_transactions/{docId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.shareholderUid == request.auth.uid
+      );
+      allow write: if isAdmin();
+    }
+    match /share_requests/{docId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.shareholderUid == request.auth.uid
+      );
+      allow create: if isSignedIn() && (
+        isAdmin() ||
+        request.resource.data.shareholderUid == request.auth.uid
+      );
+      allow update, delete: if isAdmin();
+    }
+    match /dividend_cycles/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    match /dividend_payouts/{docId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.shareholderUid == request.auth.uid
+      );
+      allow write: if isAdmin();
+    }
+  }
+}

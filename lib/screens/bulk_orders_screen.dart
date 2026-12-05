@@ -305,6 +305,16 @@ class _BulkOrdersScreenState extends ConsumerState<BulkOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     final ordersAsync = ref.watch(allOrdersStreamProvider);
+    final shops = ref.watch(customerShopsStreamProvider).value ?? [];
+    final claims = ref.watch(eggBagClaimsStreamProvider).value ?? [];
+    final shopById = {for (final s in shops) s.uid: s};
+    final pendingClaimByCustomer = <String, int>{};
+    for (final c in claims) {
+      if (c.isPending) {
+        pendingClaimByCustomer[c.customerId] =
+            (pendingClaimByCustomer[c.customerId] ?? 0) + c.claimedCount;
+      }
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -400,7 +410,16 @@ class _BulkOrdersScreenState extends ConsumerState<BulkOrdersScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   itemCount: filtered.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
-                  itemBuilder: (ctx, idx) => _buildOrderCard(filtered[idx], isDark),
+                  itemBuilder: (ctx, idx) {
+                    final order = filtered[idx];
+                    return _buildOrderCard(
+                      order,
+                      isDark,
+                      customer: shopById[order.customerId],
+                      pendingClaimEggs:
+                          pendingClaimByCustomer[order.customerId] ?? 0,
+                    );
+                  },
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator(color: AppColors.darkPrimaryGold)),
@@ -417,7 +436,27 @@ class _BulkOrdersScreenState extends ConsumerState<BulkOrdersScreen> {
     );
   }
 
-  Widget _buildOrderCard(CustomerOrder order, bool isDark) {
+  Color _tierColor(String tier) {
+    switch (tier.toLowerCase()) {
+      case 'platinum':
+        return const Color(0xFF38BDF8);
+      case 'gold':
+        return AppColors.darkPrimaryGold;
+      case 'silver':
+        return const Color(0xFFCBD5E1);
+      case 'bronze':
+        return const Color(0xFFD97706);
+      default:
+        return const Color(0xFF94A3B8);
+    }
+  }
+
+  Widget _buildOrderCard(
+    CustomerOrder order,
+    bool isDark, {
+    AppUser? customer,
+    int pendingClaimEggs = 0,
+  }) {
     Color statusColor;
     Color statusBg;
     final statusLower = order.status.toLowerCase();
@@ -518,6 +557,55 @@ class _BulkOrdersScreenState extends ConsumerState<BulkOrdersScreen> {
           ),
 
           const SizedBox(height: 12),
+          if (customer != null || pendingClaimEggs > 0) ...[
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (customer != null && customer.effectiveLoyaltyTier != 'None')
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: _tierColor(customer.effectiveLoyaltyTier)
+                          .withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: _tierColor(customer.effectiveLoyaltyTier)
+                            .withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Text(
+                      '${customer.effectiveLoyaltyTier} • ${_formatter.format(customer.loyaltyPoints)} pts',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: _tierColor(customer.effectiveLoyaltyTier),
+                      ),
+                    ),
+                  ),
+                if (pendingClaimEggs > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.65),
+                      ),
+                    ),
+                    child: Text(
+                      'Pack +$pendingClaimEggs Free Egg Bag',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFFF59E0B),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
           const Divider(height: 1),
           const SizedBox(height: 10),
 

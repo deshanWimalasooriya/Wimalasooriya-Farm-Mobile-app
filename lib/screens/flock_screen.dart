@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import '../core/constants/app_assets.dart';
 import '../core/theme/app_colors.dart';
+import '../core/widgets/hen_icon.dart';
 import '../models/farm_models.dart';
 import '../providers/farm_providers.dart';
 import '../utils/app_snackbar.dart';
+import '../widgets/flock_size_chart_card.dart';
 
 class FlockScreen extends ConsumerStatefulWidget {
   final VoidCallback onOpenNotifications;
@@ -291,9 +292,28 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  _buildSubTab(0, 'Hens Inventory'),
+                  _buildSubTab(
+                    0,
+                    'Hens Inventory',
+                    HenIcon(
+                      size: 18,
+                      color: _selectedSubTab == 0
+                          ? AppColors.darkPrimaryGold
+                          : Colors.white,
+                    ),
+                  ),
                   const SizedBox(width: 12),
-                  _buildSubTab(1, 'Egg Yields'),
+                  _buildSubTab(
+                    1,
+                    'Egg Yields',
+                    Icon(
+                      Icons.egg_outlined,
+                      size: 18,
+                      color: _selectedSubTab == 1
+                          ? AppColors.darkPrimaryGold
+                          : Colors.white,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -305,7 +325,11 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
               const SizedBox(height: 20),
 
               // Flock Size Over Time Chart (Bound to Real Firestore Activity)
-              _buildFlockSizeChartCard(flockLedgerAsync, isDark),
+              FlockSizeChartCard(
+                asyncLogs: flockLedgerAsync,
+                currentHenCount: henCount,
+                isDark: isDark,
+              ),
               const SizedBox(height: 20),
 
               // Recent Flock Activity Audit Log (Real Stream, Zero Mock Data)
@@ -325,7 +349,7 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
     );
   }
 
-  Widget _buildSubTab(int index, String label) {
+  Widget _buildSubTab(int index, String label, Widget icon) {
     final isSelected = _selectedSubTab == index;
     return GestureDetector(
       onTap: () => setState(() => _selectedSubTab = index),
@@ -339,15 +363,24 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
             width: 1.5,
           ),
         ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-            color: isSelected ? AppColors.darkPrimaryGold : Colors.white,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            icon,
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  color: isSelected ? AppColors.darkPrimaryGold : Colors.white,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -586,120 +619,6 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
           shape: BoxShape.circle,
         ),
         child: Icon(icon, color: const Color(0xFF0B1B3D), size: 22),
-      ),
-    );
-  }
-
-  Widget _buildFlockSizeChartCard(AsyncValue<List<FlockLedgerEntry>> asyncLogs, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkCardSurface : Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder,
-          width: 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'FLOCK SIZE OVER TIME',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.8,
-            ),
-          ),
-          const SizedBox(height: 18),
-
-          asyncLogs.when(
-            data: (logs) {
-              if (logs.isEmpty) {
-                return const SizedBox(
-                  height: 120,
-                  child: Center(
-                    child: Text(
-                      'No historical flock entries logged yet.',
-                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
-                    ),
-                  ),
-                );
-              }
-
-              // Plot actual recent records in chronological order
-              final reversed = logs.reversed.toList();
-              final spots = <FlSpot>[];
-              double cumulative = 4000;
-              for (int i = 0; i < reversed.length; i++) {
-                final entry = reversed[i];
-                if (entry.action == 'add') {
-                  cumulative += entry.count;
-                } else {
-                  cumulative = (cumulative - entry.count).clamp(0, 1000000);
-                }
-                spots.add(FlSpot(i.toDouble(), cumulative / 1000.0));
-              }
-
-              return SizedBox(
-                height: 150,
-                child: LineChart(
-                  LineChartData(
-                    gridData: const FlGridData(
-                      show: true,
-                      drawVerticalLine: true,
-                      horizontalInterval: 1,
-                      verticalInterval: 1,
-                      getDrawingHorizontalLine: _gridLine,
-                      getDrawingVerticalLine: _gridLine,
-                    ),
-                    titlesData: const FlTitlesData(
-                      leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    ),
-                    borderData: FlBorderData(show: false),
-                    minX: 0,
-                    maxX: (spots.length - 1).toDouble().clamp(1.0, 50.0),
-                    minY: 0,
-                    maxY: (spots.map((s) => s.y).reduce((a, b) => a > b ? a : b) + 1).clamp(2.0, 20.0),
-                    lineBarsData: [
-                      LineChartBarData(
-                        isCurved: true,
-                        curveSmoothness: 0.35,
-                        color: AppColors.darkPrimaryGold,
-                        barWidth: 3.5,
-                        dotData: const FlDotData(show: true),
-                        belowBarData: BarAreaData(
-                          show: true,
-                          gradient: LinearGradient(
-                            colors: [
-                              AppColors.darkPrimaryGold.withOpacity(0.3),
-                              AppColors.darkPrimaryGold.withOpacity(0.0),
-                            ],
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                          ),
-                        ),
-                        spots: spots,
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-            loading: () => const SizedBox(
-              height: 120,
-              child: Center(child: CircularProgressIndicator(color: AppColors.darkPrimaryGold)),
-            ),
-            error: (err, _) => const SizedBox(
-              height: 120,
-              child: Center(child: Text('Error loading flock history', style: TextStyle(color: Colors.white70))),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -1914,9 +1833,4 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
       if (mounted) AppSnackBar.showError(context, 'Notice: $e');
     }
   }
-
-  static FlLine _gridLine(double value) => const FlLine(
-        color: Color(0x1AFFFFFF),
-        strokeWidth: 1,
-      );
 }

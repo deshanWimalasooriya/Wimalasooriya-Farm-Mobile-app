@@ -4,9 +4,12 @@ import 'package:intl/intl.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../core/constants/app_assets.dart';
 import '../core/theme/app_colors.dart';
+import '../models/equity_models.dart';
 import '../models/farm_models.dart';
 import '../providers/farm_providers.dart';
+import '../services/equity_service.dart';
 import '../utils/app_snackbar.dart';
+import 'shareholders_screen.dart';
 
 class FinanceScreen extends ConsumerStatefulWidget {
   final VoidCallback onOpenNotifications;
@@ -23,12 +26,14 @@ class FinanceScreen extends ConsumerStatefulWidget {
 }
 
 class _FinanceScreenState extends ConsumerState<FinanceScreen> {
-  int _selectedSubTab = 0; // 0: Eggs, 1: Salary Payments, 2: Maintenance, 3: Food & Med
-  final List<String> _subTabs = ['Eggs', 'Salary Payments', 'Maintenance', 'Food & Meds'];
+  int _selectedSubTab = 0; // 0: Eggs, 1: Salary Payments, 2: Maintenance, 3: Food & Med, 4: Profit
+  final List<String> _subTabs = ['Eggs', 'Salary Payments', 'Maintenance', 'Food & Meds', 'Profit'];
+  int? _profitYearFilter;
 
   // 1. Eggs Sub-Tab State (1-by-1 stepper)
   int _soldEggs = 100;
   final TextEditingController _soldEggsController = TextEditingController(text: '100');
+  final TextEditingController _eggSaleDescriptionController = TextEditingController();
   DateTime _selectedSaleDate = DateTime.now();
 
   // 2. Salary Payments Sub-Tab State
@@ -57,6 +62,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
   @override
   void dispose() {
     _soldEggsController.dispose();
+    _eggSaleDescriptionController.dispose();
     _salaryAmountController.dispose();
     _salaryNoteController.dispose();
     _maintTitleController.dispose();
@@ -258,9 +264,12 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         _selectedSaleDate.day == now.day;
     final dateStr = isToday ? 'today' : DateFormat('MMM d, yyyy').format(_selectedSaleDate);
 
+    final saleDescription = _eggSaleDescriptionController.text.trim();
+    final notePreview = saleDescription.isNotEmpty ? '\nDescription: $saleDescription' : '';
+
     final confirmed = await _showConfirmationDialog(
       title: 'Confirm Egg Sale',
-      content: 'Record sale of $_soldEggs eggs on $dateStr at Rs. ${unitPrice.toStringAsFixed(2)} each?\nTotal Income: +Rs. ${NumberFormat('#,###.00').format(total)}',
+      content: 'Record sale of $_soldEggs eggs on $dateStr at Rs. ${unitPrice.toStringAsFixed(2)} each?\nTotal Income: +Rs. ${NumberFormat('#,###.00').format(total)}$notePreview',
       confirmText: 'RECORD SALE',
       confirmColor: const Color(0xFF22C55E),
     );
@@ -275,7 +284,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         unitPrice: unitPrice,
         loggedBy: 'Deshan Wimalasooriya',
         entryDate: saleDate,
+        description: saleDescription,
       );
+      _eggSaleDescriptionController.clear();
       if (mounted) {
         setState(() {
           _selectedSaleDate = DateTime.now();
@@ -706,7 +717,10 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       if (activeCategory == 'Eggs') return t.category == 'Eggs';
       if (activeCategory == 'Salary Payments') return t.category == 'Salary Payments';
       if (activeCategory == 'Maintenance') return t.category == 'Maintenance';
-      return t.category == 'Food & Meds' || t.category == 'Food & Med';
+      if (activeCategory == 'Food & Meds') {
+        return t.category == 'Food & Meds' || t.category == 'Food & Med';
+      }
+      return false;
     }).toList();
 
     return Scaffold(
@@ -834,28 +848,32 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
             ),
             const SizedBox(height: 20),
 
-            // DEDICATED FORM BASED ON SELECTED SUB-TAB
-            if (_selectedSubTab == 0) ...[
-              // 1. EGGS FORM (1-by-1 stepper, editable unit price, live calculation)
-              _buildEggSalesCard(calculatedIncome, unitPrice, availableEggs, formatter, isDark),
-            ] else if (_selectedSubTab == 1) ...[
-              // 2. SALARY PAYMENTS FORM
-              _buildSalaryPaymentCard(workersAsync, formatter, isDark),
-            ] else if (_selectedSubTab == 2) ...[
-              // 3. MAINTENANCE FORM
-              _buildMaintenanceCard(isDark),
+            // DEDICATED VIEW / FORM BASED ON SELECTED SUB-TAB
+            if (_selectedSubTab == 4) ...[
+              _buildProfitTabView(allTransactions, formatter, isDark),
             ] else ...[
-              // 4. FOOD & MEDS FORM
-              _buildFoodMedsCard(isDark),
+              if (_selectedSubTab == 0) ...[
+                // 1. EGGS FORM (1-by-1 stepper, editable unit price, live calculation)
+                _buildEggSalesCard(calculatedIncome, unitPrice, availableEggs, formatter, isDark),
+              ] else if (_selectedSubTab == 1) ...[
+                // 2. SALARY PAYMENTS FORM
+                _buildSalaryPaymentCard(workersAsync, formatter, isDark),
+              ] else if (_selectedSubTab == 2) ...[
+                // 3. MAINTENANCE FORM
+                _buildMaintenanceCard(isDark),
+              ] else ...[
+                // 4. FOOD & MEDS FORM
+                _buildFoodMedsCard(isDark),
+              ],
+              const SizedBox(height: 20),
+
+              // NET PROFIT OVERVIEW CARD (100% Real-Time Firestore Aggregation)
+              _buildNetProfitCard(allTransactions, formatter, isDark),
+              const SizedBox(height: 20),
+
+              // RECENT TRANSACTIONS (Filtered by Active Category, Zero Dummy Data)
+              _buildRecentTransactionsCard(filteredTransactions, activeCategory, formatter, isDark),
             ],
-            const SizedBox(height: 20),
-
-            // NET PROFIT OVERVIEW CARD (100% Real-Time Firestore Aggregation)
-            _buildNetProfitCard(allTransactions, formatter, isDark),
-            const SizedBox(height: 20),
-
-            // RECENT TRANSACTIONS (Filtered by Active Category, Zero Dummy Data)
-            _buildRecentTransactionsCard(filteredTransactions, activeCategory, formatter, isDark),
           ],
         ),
       ),
@@ -1186,6 +1204,54 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                 ),
               );
             },
+          ),
+          const SizedBox(height: 12),
+
+          // Optional Sale Description / Note
+          TextFormField(
+            controller: _eggSaleDescriptionController,
+            maxLines: 2,
+            minLines: 1,
+            style: TextStyle(
+              fontSize: 13,
+              color: isDark ? Colors.white : const Color(0xFF0F172A),
+            ),
+            decoration: InputDecoration(
+              labelText: 'Description (Optional)',
+              hintText: 'e.g., Cash sale to local bakery, tray order notes...',
+              labelStyle: TextStyle(
+                fontSize: 12,
+                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+              ),
+              hintStyle: TextStyle(
+                fontSize: 12,
+                color: isDark ? Colors.white38 : Colors.black38,
+              ),
+              prefixIcon: const Icon(
+                Icons.notes_rounded,
+                size: 18,
+                color: AppColors.darkPrimaryGold,
+              ),
+              filled: true,
+              fillColor: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(
+                  color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(
+                  color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: AppColors.darkPrimaryGold),
+              ),
+            ),
           ),
           const SizedBox(height: 18),
 
@@ -2073,6 +2139,32 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                               tx.description,
                               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                             ),
+                            if (tx.saleDescription != null &&
+                                tx.saleDescription!.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Icon(
+                                    Icons.notes_rounded,
+                                    size: 13,
+                                    color: AppColors.darkPrimaryGold,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      tx.saleDescription!,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: isDark
+                                            ? const Color(0xFFCBD5E1)
+                                            : const Color(0xFF475569),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                             if (tx.category == 'Maintenance' && tx.regNumber != null && tx.regNumber!.isNotEmpty) ...[
                               const SizedBox(height: 3),
                               Wrap(
@@ -2205,4 +2297,589 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       if (mounted) AppSnackBar.showError(context, 'Notice: $e');
     }
   }
+
+  Widget _buildProfitTabView(
+    List<FinancialTransaction> allTransactions,
+    NumberFormat formatter,
+    bool isDark,
+  ) {
+    final profitLogs = ref.watch(monthlyProfitLogsStreamProvider).value ?? [];
+    final currentUser = ref.watch(currentUserStreamProvider).value;
+    final isAdmin = (currentUser?.role ?? '').toLowerCase().contains('admin');
+
+    double lifetimeIncome = 0;
+    double lifetimeExpense = 0;
+    final Map<String, _MonthlyLedgerBucket> monthMap = {};
+
+    for (final t in allTransactions) {
+      if (t.type == 'income') {
+        lifetimeIncome += t.amount;
+      } else if (t.type == 'expense') {
+        lifetimeExpense += t.amount;
+      }
+
+      final dt = t.timestamp;
+      if (dt == null) continue;
+      final key = '${dt.year}-${dt.month.toString().padLeft(2, '0')}';
+      final bucket = monthMap.putIfAbsent(
+        key,
+        () => _MonthlyLedgerBucket(year: dt.year, month: dt.month, monthKey: key),
+      );
+      if (t.type == 'income') {
+        bucket.income += t.amount;
+        bucket.txCount++;
+      } else if (t.type == 'expense') {
+        bucket.expense += t.amount;
+        bucket.txCount++;
+      }
+    }
+
+    final lifetimeProfit = lifetimeIncome - lifetimeExpense;
+    final isPos = lifetimeProfit >= 0;
+
+    final allMonths = monthMap.values.toList()
+      ..sort((a, b) {
+        final yCmp = b.year.compareTo(a.year);
+        return yCmp != 0 ? yCmp : b.month.compareTo(a.month);
+      });
+
+    final years = allMonths.map((b) => b.year).toSet().toList()
+      ..sort((a, b) => b.compareTo(a));
+    final activeYear =
+        (_profitYearFilter != null && years.contains(_profitYearFilter))
+            ? _profitYearFilter
+            : null;
+    final visibleMonths = activeYear == null
+        ? allMonths
+        : allMonths.where((b) => b.year == activeYear).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 1. LIFETIME PROFIT CARD (Matches Home Screen calculations)
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: isPos
+                  ? (isDark
+                      ? [const Color(0xFF0E2920), const Color(0xFF091B15)]
+                      : [const Color(0xFFECFDF5), const Color(0xFFD1FAE5)])
+                  : (isDark
+                      ? [const Color(0xFF2B1218), const Color(0xFF1A0B0F)]
+                      : [const Color(0xFFFEF2F2), const Color(0xFFFEE2E2)]),
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isPos
+                  ? (isDark
+                      ? const Color(0xFF1F513B)
+                      : const Color(0xFF86EFAC))
+                  : (isDark
+                      ? const Color(0xFF5C1D24)
+                      : const Color(0xFFFCA5A5)),
+              width: 1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.14 : 0.06),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: (isPos
+                              ? const Color(0xFF16A34A)
+                              : const Color(0xFFDC2626))
+                          .withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      isPos
+                          ? Icons.account_balance_wallet_rounded
+                          : Icons.trending_down_rounded,
+                      color: isPos
+                          ? (isDark
+                              ? const Color(0xFF6EE7B7)
+                              : const Color(0xFF15803D))
+                          : (isDark
+                              ? const Color(0xFFFCA5A5)
+                              : const Color(0xFFB91C1C)),
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'OVERALL LIFETIME PROFIT',
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.9,
+                        color: isDark ? Colors.white70 : const Color(0xFF334155),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                '${lifetimeProfit < 0 ? '-' : ''}LKR ${formatter.format(lifetimeProfit.abs().round())}',
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: isPos
+                      ? (isDark
+                          ? const Color(0xFFECFDF5)
+                          : const Color(0xFF065F46))
+                      : (isDark
+                          ? const Color(0xFFFEE2E2)
+                          : const Color(0xFF991B1B)),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _profitSummaryPill(
+                      isDark: isDark,
+                      label: 'Total Income',
+                      value: 'LKR ${formatter.format(lifetimeIncome.round())}',
+                      positive: true,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _profitSummaryPill(
+                      isDark: isDark,
+                      label: 'Total Expenses',
+                      value: 'LKR ${formatter.format(lifetimeExpense.round())}',
+                      positive: false,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // 2. MONTHLY PROFIT CARDS HEADER + YEAR FILTER
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Monthly Profit Breakdown',
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? Colors.white : AppColors.lightNavy,
+                ),
+              ),
+            ),
+            Text(
+              '${visibleMonths.length} ${visibleMonths.length == 1 ? 'month' : 'months'}',
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? Colors.white54 : Colors.black54,
+              ),
+            ),
+          ],
+        ),
+        if (years.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: const Text('All Years'),
+                  selected: activeYear == null,
+                  onSelected: (_) => setState(() => _profitYearFilter = null),
+                  selectedColor:
+                      AppColors.darkPrimaryGold.withValues(alpha: 0.25),
+                  labelStyle: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: activeYear == null
+                        ? AppColors.darkPrimaryGold
+                        : (isDark ? Colors.white70 : AppColors.lightNavy),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ...years.map(
+                  (y) => Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text('$y'),
+                      selected: activeYear == y,
+                      onSelected: (_) => setState(() => _profitYearFilter = y),
+                      selectedColor:
+                          AppColors.darkPrimaryGold.withValues(alpha: 0.25),
+                      labelStyle: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: activeYear == y
+                            ? AppColors.darkPrimaryGold
+                            : (isDark ? Colors.white70 : AppColors.lightNavy),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+
+        if (visibleMonths.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkCardSurface : Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: isDark
+                    ? AppColors.darkCardBorder
+                    : AppColors.lightCardBorder,
+              ),
+            ),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.calendar_today_outlined,
+                  size: 36,
+                  color: isDark ? Colors.white38 : Colors.black38,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'No Monthly Transactions Found',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: isDark ? Colors.white : AppColors.lightNavy,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Record egg sales or operating expenses to see chronological monthly profit cards here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark ? Colors.white60 : AppColors.lightTextSecondary,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          ...visibleMonths.map((b) {
+            final q = quarterForMonth(b.month);
+            final qKey = quarterKey(b.year, q);
+            final lockingLog = EquityService.findLockingRecordForMonth(
+              logs: profitLogs,
+              year: b.year,
+              month: b.month,
+            );
+            final isPaid = lockingLog != null;
+            final monthLabel =
+                DateFormat('MMMM yyyy').format(DateTime(b.year, b.month));
+            final monthPos = b.netProfit >= 0;
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.darkCardSurface : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isPaid
+                      ? const Color(0xFF22C55E).withValues(alpha: 0.45)
+                      : (isDark
+                          ? AppColors.darkCardBorder
+                          : AppColors.lightCardBorder),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          monthLabel,
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white : AppColors.lightNavy,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.darkPrimaryGold
+                              .withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppColors.darkPrimaryGold
+                                .withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Text(
+                          '$qKey • ${quarterRangeLabel(q)}',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.darkPrimaryGold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _monthlyMetricCol(
+                          isDark: isDark,
+                          label: 'Income',
+                          value: 'LKR ${formatter.format(b.income.round())}',
+                          valueColor: const Color(0xFF22C55E),
+                        ),
+                      ),
+                      Expanded(
+                        child: _monthlyMetricCol(
+                          isDark: isDark,
+                          label: 'Expenses',
+                          value: 'LKR ${formatter.format(b.expense.round())}',
+                          valueColor: const Color(0xFFF87171),
+                        ),
+                      ),
+                      Expanded(
+                        child: _monthlyMetricCol(
+                          isDark: isDark,
+                          label: 'Net Profit',
+                          value:
+                              '${b.netProfit < 0 ? '-' : ''}LKR ${formatter.format(b.netProfit.abs().round())}',
+                          valueColor: monthPos
+                              ? (isDark
+                                  ? const Color(0xFF6EE7B7)
+                                  : const Color(0xFF15803D))
+                              : const Color(0xFFEF4444),
+                          bold: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 18, color: Colors.white12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: (isPaid
+                                    ? const Color(0xFF22C55E)
+                                    : AppColors.darkPrimaryGold)
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isPaid
+                                    ? Icons.verified_rounded
+                                    : Icons.schedule_rounded,
+                                size: 14,
+                                color: isPaid
+                                    ? const Color(0xFF22C55E)
+                                    : AppColors.darkPrimaryGold,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  isPaid
+                                      ? (lockingLog.monthKey == b.monthKey
+                                          ? 'Dividend Paid (Monthly Lock)'
+                                          : 'Quarterly Dividend Paid ($qKey)')
+                                      : 'Dividend Pending ($qKey)',
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: isPaid
+                                        ? const Color(0xFF22C55E)
+                                        : AppColors.darkPrimaryGold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (isAdmin) ...[
+                        const SizedBox(width: 8),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ShareholdersScreen(
+                                  initialTabIndex: 1,
+                                  initialYear: b.year,
+                                  initialQuarter: q,
+                                ),
+                              ),
+                            );
+                          },
+                          child: Text(
+                            isPaid ? 'View $qKey' : 'Pay $qKey',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.darkPrimaryGold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Widget _profitSummaryPill({
+    required bool isDark,
+    required String label,
+    required String value,
+    required bool positive,
+  }) {
+    final accent = positive
+        ? (isDark ? const Color(0xFF6EE7B7) : const Color(0xFF15803D))
+        : (isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.black.withValues(alpha: 0.22)
+            : Colors.white.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: accent.withValues(alpha: 0.24),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 10,
+              color: isDark ? Colors.white60 : Colors.black54,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              color: accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _monthlyMetricCol({
+    required bool isDark,
+    required String label,
+    required String value,
+    required Color valueColor,
+    bool bold = false,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: 10,
+            color: isDark ? Colors.white54 : Colors.black54,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: bold ? 13 : 12,
+            fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: valueColor,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MonthlyLedgerBucket {
+  final int year;
+  final int month;
+  final String monthKey;
+  double income = 0;
+  double expense = 0;
+  int txCount = 0;
+
+  _MonthlyLedgerBucket({
+    required this.year,
+    required this.month,
+    required this.monthKey,
+  });
+
+  double get netProfit => income - expense;
 }

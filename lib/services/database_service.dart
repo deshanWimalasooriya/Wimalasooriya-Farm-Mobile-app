@@ -24,6 +24,7 @@ class DatabaseService {
   CollectionReference get vehicleGroupsCollection => _firestore.collection('vehicle_groups');
   CollectionReference get farmSettingsCollection => _firestore.collection('farm_settings');
   CollectionReference get ordersCollection => _firestore.collection('orders');
+  CollectionReference get eggBagClaimsCollection => _firestore.collection('egg_bag_claims');
   CollectionReference get notificationsCollection => _firestore.collection('notifications');
 
   // ==================== USER PROFILE ====================
@@ -438,7 +439,9 @@ class DatabaseService {
     required double unitPrice,
     required String loggedBy,
     DateTime? entryDate,
+    String description = '',
   }) async {
+    final trimmedDescription = description.trim();
     final double calculatedIncome = count * unitPrice;
     final inventoryDocRef = farmMetricsCollection.doc('inventory');
     final currentMetricsDocRef = farmMetricsCollection.doc('current');
@@ -485,6 +488,7 @@ class DatabaseService {
         'category': 'Eggs',
         'amount': calculatedIncome,
         'description': 'Egg Sales ($count eggs @ Rs. ${unitPrice.toStringAsFixed(2)})',
+        if (trimmedDescription.isNotEmpty) 'saleDescription': trimmedDescription,
         'eggQuantity': count,
         'timestamp': saleTimestamp,
       });
@@ -493,6 +497,7 @@ class DatabaseService {
         'producedCount': 0,
         'soldCount': count,
         'revenue': calculatedIncome,
+        if (trimmedDescription.isNotEmpty) 'description': trimmedDescription,
         'timestamp': saleTimestamp,
         'loggedBy': loggedBy,
       });
@@ -1399,17 +1404,98 @@ class DatabaseService {
   }
 
   Future<void> deliverCustomerOrder(CustomerOrder order) async {
-    await ordersCollection.doc(order.orderId).set({
-      'status': 'Delivered',
-      'deliveredAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    final orderRef = ordersCollection.doc(order.orderId);
+    final customerRef =
+        order.customerId.isNotEmpty ? usersCollection.doc(order.customerId) : null;
+
+    int earnedBagEggsCredited = 0;
+
+    await _firestore.runTransaction((transaction) async {
+      final orderSnap = await transaction.get(orderRef);
+      DocumentSnapshot? customerSnap;
+      if (customerRef != null) {
+        customerSnap = await transaction.get(customerRef);
+      }
+
+      final orderData = orderSnap.exists && orderSnap.data() != null
+          ? orderSnap.data() as Map<String, dynamic>
+          : <String, dynamic>{};
+
+      final alreadyCredited = (orderData['loyaltyCredited'] as bool?) == true;
+      final eggCount = (orderData['quantity'] as num?)?.toInt() ?? order.quantity;
+
+      if (!alreadyCredited &&
+          customerRef != null &&
+          customerSnap != null &&
+          customerSnap.exists &&
+          eggCount > 0) {
+        final customerData = customerSnap.data() != null
+            ? customerSnap.data() as Map<String, dynamic>
+            : <String, dynamic>{};
+
+        final currentPoints = (customerData['loyaltyPoints'] as num?)?.toInt() ?? 0;
+        final currentLifetime =
+            (customerData['lifetimeEggsPurchased'] as num?)?.toInt() ?? 0;
+        final currentCarryOver =
+            (customerData['eggBagCarryOver'] as num?)?.toInt() ?? 0;
+        final currentEggBagBalance =
+            (customerData['eggBagBalance'] as num?)?.toInt() ?? 0;
+
+        final newLifetime = currentLifetime + eggCount;
+        final newPoints = currentPoints + eggCount;
+        final newTier = calculateLoyaltyTier(newLifetime);
+        final delta = computeEggBagDelta(
+          currentCarryOver: currentCarryOver,
+          purchasedEggs: eggCount,
+        );
+        earnedBagEggsCredited = delta.earnedBagEggs;
+        final newEggBagBalance = currentEggBagBalance + delta.earnedBagEggs;
+
+        transaction.set(
+          customerRef,
+          {
+            'loyaltyPoints': newPoints,
+            'lifetimeEggsPurchased': newLifetime,
+            'loyaltyTier': newTier,
+            'eggBagBalance': newEggBagBalance,
+            'eggBagCarryOver': delta.newCarryOver,
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+
+        transaction.set(
+          orderRef,
+          {
+            'status': 'Delivered',
+            'deliveredAt': FieldValue.serverTimestamp(),
+            'loyaltyCredited': true,
+            'earnedBagEggs': delta.earnedBagEggs,
+          },
+          SetOptions(merge: true),
+        );
+      } else {
+        transaction.set(
+          orderRef,
+          {
+            'status': 'Delivered',
+            'deliveredAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+      }
+    });
 
     try {
       final shortId = order.orderId.length > 8 ? order.orderId.substring(0, 8) : order.orderId;
+      final bagSuffix = earnedBagEggsCredited > 0
+          ? ' You earned $earnedBagEggsCredited free Egg Bag egg${earnedBagEggsCredited == 1 ? '' : 's'}!'
+          : '';
       await notificationsCollection.add({
         'recipientId': order.customerId,
         'title': 'Order Delivered!',
-        'message': 'Your order #$shortId for ${order.quantity} eggs has been delivered successfully.',
+        'message':
+            'Your order #$shortId for ${order.quantity} eggs has been delivered successfully.$bagSuffix',
         'orderId': order.orderId,
         'type': 'order_delivered',
         'isRead': false,
@@ -1417,6 +1503,166 @@ class DatabaseService {
       });
     } catch (e) {
       debugPrint('Notice: Error creating customer delivery notification: $e');
+    }
+  }
+
+  // ==================== EGG BAG CLAIMS (LOYALTY REWARDS) ====================
+  Stream<List<EggBagClaim>> streamEggBagClaims() {
+    return eggBagClaimsCollection.snapshots().map((snapshot) {
+      final list = snapshot.docs.map((doc) {
+        return EggBagClaim.fromMap(doc.data() as Map<String, dynamic>, doc.id);
+      }).toList();
+      list.sort((a, b) {
+        if (a.isPending != b.isPending) {
+          return a.isPending ? -1 : 1;
+        }
+        final aTime = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bTime = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return bTime.compareTo(aTime);
+      });
+      return list;
+    });
+  }
+
+  Stream<List<EggBagClaim>> streamCustomerEggBagClaims(String customerId) {
+    if (customerId.isEmpty) return Stream.value([]);
+    return eggBagClaimsCollection
+        .where('customerId', isEqualTo: customerId)
+        .snapshots()
+        .map((snapshot) {
+      final list = snapshot.docs.map((doc) {
+        return EggBagClaim.fromMap(doc.data() as Map<String, dynamic>, doc.id);
+      }).toList();
+      list.sort((a, b) {
+        final aTime = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bTime = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return bTime.compareTo(aTime);
+      });
+      return list;
+    });
+  }
+
+  Future<void> fulfillEggBagClaim({
+    required EggBagClaim claim,
+    bool deductFromInventory = true,
+  }) async {
+    final claimRef = eggBagClaimsCollection.doc(claim.claimId);
+    final inventoryDocRef = farmMetricsCollection.doc('inventory');
+    final currentMetricsDocRef = farmMetricsCollection.doc('current');
+
+    await _firestore.runTransaction((transaction) async {
+      final claimSnap = await transaction.get(claimRef);
+      if (!claimSnap.exists || claimSnap.data() == null) {
+        throw Exception('Egg Bag claim record does not exist.');
+      }
+
+      final claimData = claimSnap.data() as Map<String, dynamic>;
+      final statusStr = (claimData['status'] ?? 'pending').toString().toLowerCase();
+      if (statusStr != 'pending') {
+        throw Exception('This Egg Bag claim has already been fulfilled.');
+      }
+
+      final claimedCount =
+          (claimData['claimedCount'] as num?)?.toInt() ?? claim.claimedCount;
+      final customerId =
+          (claimData['customerId'] ?? claim.customerId).toString();
+      final totalClaimedRecorded =
+          (claimData['totalClaimedRecorded'] ?? false) as bool;
+
+      int currentTotalEggs = 0;
+      if (deductFromInventory && claimedCount > 0) {
+        final invSnap = await transaction.get(inventoryDocRef);
+        if (invSnap.exists && invSnap.data() != null) {
+          currentTotalEggs =
+              ((invSnap.data() as Map<String, dynamic>)['totalEggs'] as num?)
+                      ?.toInt() ??
+                  0;
+        } else {
+          final curSnap = await transaction.get(currentMetricsDocRef);
+          if (curSnap.exists && curSnap.data() != null) {
+            currentTotalEggs =
+                ((curSnap.data() as Map<String, dynamic>)['todayEggCount']
+                            as num?)
+                        ?.toInt() ??
+                    0;
+          }
+        }
+        if (currentTotalEggs < claimedCount) {
+          throw Exception(
+            'Insufficient egg stock ($currentTotalEggs available) to deduct $claimedCount free eggs.',
+          );
+        }
+      }
+
+      DocumentSnapshot? customerSnap;
+      if (!totalClaimedRecorded && customerId.isNotEmpty && claimedCount > 0) {
+        customerSnap = await transaction.get(usersCollection.doc(customerId));
+      }
+
+      transaction.set(
+        claimRef,
+        {
+          'status': 'fulfilled',
+          'fulfilledAt': FieldValue.serverTimestamp(),
+          'deductedFromInventory': deductFromInventory && claimedCount > 0,
+          'totalClaimedRecorded': true,
+        },
+        SetOptions(merge: true),
+      );
+
+      if (deductFromInventory && claimedCount > 0) {
+        final newTotal = currentTotalEggs - claimedCount;
+        transaction.set(
+          inventoryDocRef,
+          {
+            'totalEggs': newTotal,
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+        transaction.set(
+          currentMetricsDocRef,
+          {
+            'todayEggCount': newTotal,
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+      }
+
+      if (!totalClaimedRecorded &&
+          customerSnap != null &&
+          customerSnap.exists &&
+          customerSnap.data() != null &&
+          claimedCount > 0) {
+        final cData = customerSnap.data() as Map<String, dynamic>;
+        final prevClaimed =
+            (cData['totalEggBagClaimed'] as num?)?.toInt() ?? 0;
+        transaction.set(
+          usersCollection.doc(customerId),
+          {
+            'totalEggBagClaimed': prevClaimed + claimedCount,
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+      }
+    });
+
+    if (claim.customerId.isNotEmpty) {
+      try {
+        await notificationsCollection.add({
+          'recipientId': claim.customerId,
+          'title': 'Egg Bag Claim Fulfilled!',
+          'message':
+              'Your claim for ${claim.claimedCount} free egg${claim.claimedCount == 1 ? '' : 's'} has been fulfilled.',
+          'type': 'egg_bag_fulfilled',
+          'isRead': false,
+          'timestamp': FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        debugPrint('Notice: Error creating Egg Bag claim notification: $e');
+      }
     }
   }
 

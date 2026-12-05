@@ -8,6 +8,30 @@ DateTime? parseDateTime(dynamic value) {
   return null;
 }
 
+/// Calculates the customer's loyalty tier based on lifetime eggs purchased.
+String calculateLoyaltyTier(int lifetimeEggs) {
+  if (lifetimeEggs >= 15000) return 'Platinum';
+  if (lifetimeEggs >= 5000) return 'Gold';
+  if (lifetimeEggs >= 1000) return 'Silver';
+  if (lifetimeEggs >= 1) return 'Bronze';
+  return 'None';
+}
+
+/// Computes newly earned Egg Bag free eggs (1 per 100) and updated remainder
+/// carry-over (`0..99`) from `currentCarryOver + purchasedEggs`.
+({int earnedBagEggs, int newCarryOver}) computeEggBagDelta({
+  required int currentCarryOver,
+  required int purchasedEggs,
+}) {
+  final safeCarry = currentCarryOver < 0 ? 0 : currentCarryOver;
+  final safePurchased = purchasedEggs < 0 ? 0 : purchasedEggs;
+  final totalEligible = safeCarry + safePurchased;
+  return (
+    earnedBagEggs: totalEligible ~/ 100,
+    newCarryOver: totalEligible % 100,
+  );
+}
+
 class AppUser {
   final String uid;
   final String name;
@@ -24,6 +48,12 @@ class AppUser {
   final String? visiblePassword;
   final bool hasChangedPassword;
   final DateTime? createdAt;
+  final int loyaltyPoints;
+  final int lifetimeEggsPurchased;
+  final String loyaltyTier;
+  final int eggBagBalance;
+  final int eggBagCarryOver;
+  final int totalEggBagClaimed;
 
   AppUser({
     required this.uid,
@@ -41,12 +71,25 @@ class AppUser {
     this.visiblePassword,
     this.hasChangedPassword = false,
     this.createdAt,
+    this.loyaltyPoints = 0,
+    this.lifetimeEggsPurchased = 0,
+    this.loyaltyTier = 'None',
+    this.eggBagBalance = 0,
+    this.eggBagCarryOver = 0,
+    this.totalEggBagClaimed = 0,
   });
 
   String get shopNameOrName => (shopName != null && shopName!.trim().isNotEmpty) ? shopName!.trim() : name;
   bool get hasGps => latitude != null && longitude != null;
+  String get effectiveLoyaltyTier {
+    final trimmed = loyaltyTier.trim();
+    if (trimmed.isEmpty) return calculateLoyaltyTier(lifetimeEggsPurchased);
+    return trimmed;
+  }
 
   factory AppUser.fromMap(Map<String, dynamic> data, String id) {
+    final lifetime = (data['lifetimeEggsPurchased'] as num?)?.toInt() ?? 0;
+    final rawTier = data['loyaltyTier']?.toString().trim() ?? '';
     return AppUser(
       uid: id,
       name: data['name'] ?? '',
@@ -63,6 +106,12 @@ class AppUser {
       visiblePassword: data['visiblePassword'],
       hasChangedPassword: (data['hasChangedPassword'] ?? false) as bool,
       createdAt: parseDateTime(data['createdAt']),
+      loyaltyPoints: (data['loyaltyPoints'] as num?)?.toInt() ?? 0,
+      lifetimeEggsPurchased: lifetime,
+      loyaltyTier: rawTier.isNotEmpty ? rawTier : calculateLoyaltyTier(lifetime),
+      eggBagBalance: (data['eggBagBalance'] as num?)?.toInt() ?? 0,
+      eggBagCarryOver: (data['eggBagCarryOver'] as num?)?.toInt() ?? 0,
+      totalEggBagClaimed: (data['totalEggBagClaimed'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -83,6 +132,12 @@ class AppUser {
       'visiblePassword': visiblePassword,
       'hasChangedPassword': hasChangedPassword,
       'createdAt': createdAt != null ? Timestamp.fromDate(createdAt!) : FieldValue.serverTimestamp(),
+      'loyaltyPoints': loyaltyPoints,
+      'lifetimeEggsPurchased': lifetimeEggsPurchased,
+      'loyaltyTier': loyaltyTier,
+      'eggBagBalance': eggBagBalance,
+      'eggBagCarryOver': eggBagCarryOver,
+      'totalEggBagClaimed': totalEggBagClaimed,
     };
   }
 
@@ -102,6 +157,12 @@ class AppUser {
     String? visiblePassword,
     bool? hasChangedPassword,
     DateTime? createdAt,
+    int? loyaltyPoints,
+    int? lifetimeEggsPurchased,
+    String? loyaltyTier,
+    int? eggBagBalance,
+    int? eggBagCarryOver,
+    int? totalEggBagClaimed,
   }) {
     return AppUser(
       uid: uid ?? this.uid,
@@ -119,6 +180,12 @@ class AppUser {
       visiblePassword: visiblePassword ?? this.visiblePassword,
       hasChangedPassword: hasChangedPassword ?? this.hasChangedPassword,
       createdAt: createdAt ?? this.createdAt,
+      loyaltyPoints: loyaltyPoints ?? this.loyaltyPoints,
+      lifetimeEggsPurchased: lifetimeEggsPurchased ?? this.lifetimeEggsPurchased,
+      loyaltyTier: loyaltyTier ?? this.loyaltyTier,
+      eggBagBalance: eggBagBalance ?? this.eggBagBalance,
+      eggBagCarryOver: eggBagCarryOver ?? this.eggBagCarryOver,
+      totalEggBagClaimed: totalEggBagClaimed ?? this.totalEggBagClaimed,
     );
   }
 
@@ -329,6 +396,7 @@ class FinancialTransaction {
   final String? driverName;
   final int? odometer;
   final int? eggQuantity;
+  final String? saleDescription;
   final DateTime? timestamp;
 
   FinancialTransaction({
@@ -343,10 +411,12 @@ class FinancialTransaction {
     this.driverName,
     this.odometer,
     this.eggQuantity,
+    this.saleDescription,
     this.timestamp,
   });
 
   factory FinancialTransaction.fromMap(Map<String, dynamic> data, String id) {
+    final rawSaleDesc = data['saleDescription']?.toString().trim();
     return FinancialTransaction(
       id: id,
       type: data['type'] ?? 'income',
@@ -359,6 +429,7 @@ class FinancialTransaction {
       driverName: data['driverName'],
       odometer: data['odometer'] != null ? (data['odometer'] as num).toInt() : null,
       eggQuantity: (data['eggQuantity'] as num?)?.toInt() ?? (data['eggsSold'] as num?)?.toInt(),
+      saleDescription: (rawSaleDesc != null && rawSaleDesc.isNotEmpty) ? rawSaleDesc : null,
       timestamp: parseDateTime(data['timestamp']),
     );
   }
@@ -375,6 +446,7 @@ class FinancialTransaction {
       'driverName': driverName,
       'odometer': odometer,
       if (eggQuantity != null) 'eggQuantity': eggQuantity,
+      if (saleDescription != null && saleDescription!.isNotEmpty) 'saleDescription': saleDescription,
       'timestamp': FieldValue.serverTimestamp(),
     };
   }
@@ -975,6 +1047,8 @@ class CustomerOrder {
   final DateTime? deliveredAt;
   final DateTime? rejectedAt;
   final String? rejectionReason;
+  final bool loyaltyCredited;
+  final int earnedBagEggs;
 
   CustomerOrder({
     required this.orderId,
@@ -995,6 +1069,8 @@ class CustomerOrder {
     this.deliveredAt,
     this.rejectedAt,
     this.rejectionReason,
+    this.loyaltyCredited = false,
+    this.earnedBagEggs = 0,
   });
 
   factory CustomerOrder.fromMap(Map<String, dynamic> data, String id) {
@@ -1007,7 +1083,7 @@ class CustomerOrder {
       shopAddress: data['shopAddress'] ?? '',
       latitude: data['latitude'] != null ? (data['latitude'] as num).toDouble() : null,
       longitude: data['longitude'] != null ? (data['longitude'] as num).toDouble() : null,
-      quantity: (data['quantity'] ?? 0) as int,
+      quantity: (data['quantity'] as num?)?.toInt() ?? 0,
       unitPrice: ((data['unitPrice'] ?? 0.0) as num).toDouble(),
       totalPrice: ((data['totalPrice'] ?? 0.0) as num).toDouble(),
       status: data['status'] ?? 'Pending',
@@ -1017,6 +1093,8 @@ class CustomerOrder {
       deliveredAt: parseDateTime(data['deliveredAt']),
       rejectedAt: parseDateTime(data['rejectedAt']),
       rejectionReason: data['rejectionReason'] as String?,
+      loyaltyCredited: (data['loyaltyCredited'] ?? false) as bool,
+      earnedBagEggs: (data['earnedBagEggs'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -1040,6 +1118,8 @@ class CustomerOrder {
       if (deliveredAt != null) 'deliveredAt': Timestamp.fromDate(deliveredAt!),
       if (rejectedAt != null) 'rejectedAt': Timestamp.fromDate(rejectedAt!),
       if (rejectionReason != null) 'rejectionReason': rejectionReason,
+      'loyaltyCredited': loyaltyCredited,
+      'earnedBagEggs': earnedBagEggs,
     };
   }
 
@@ -1062,6 +1142,8 @@ class CustomerOrder {
     DateTime? deliveredAt,
     DateTime? rejectedAt,
     String? rejectionReason,
+    bool? loyaltyCredited,
+    int? earnedBagEggs,
   }) {
     return CustomerOrder(
       orderId: orderId ?? this.orderId,
@@ -1082,7 +1164,64 @@ class CustomerOrder {
       deliveredAt: deliveredAt ?? this.deliveredAt,
       rejectedAt: rejectedAt ?? this.rejectedAt,
       rejectionReason: rejectionReason ?? this.rejectionReason,
+      loyaltyCredited: loyaltyCredited ?? this.loyaltyCredited,
+      earnedBagEggs: earnedBagEggs ?? this.earnedBagEggs,
     );
+  }
+}
+
+class EggBagClaim {
+  final String claimId;
+  final String customerId;
+  final String customerName;
+  final int claimedCount;
+  final String status; // 'pending' | 'fulfilled'
+  final DateTime? createdAt;
+  final DateTime? fulfilledAt;
+  final bool deductedFromInventory;
+  final bool totalClaimedRecorded;
+
+  EggBagClaim({
+    required this.claimId,
+    required this.customerId,
+    required this.customerName,
+    required this.claimedCount,
+    this.status = 'pending',
+    this.createdAt,
+    this.fulfilledAt,
+    this.deductedFromInventory = false,
+    this.totalClaimedRecorded = false,
+  });
+
+  bool get isPending => status.toLowerCase() == 'pending';
+  bool get isFulfilled => status.toLowerCase() == 'fulfilled';
+
+  factory EggBagClaim.fromMap(Map<String, dynamic> data, String id) {
+    return EggBagClaim(
+      claimId: (data['claimId'] ?? id).toString(),
+      customerId: (data['customerId'] ?? '').toString(),
+      customerName: (data['customerName'] ?? '').toString(),
+      claimedCount: (data['claimedCount'] as num?)?.toInt() ?? 0,
+      status: (data['status'] ?? 'pending').toString(),
+      createdAt: parseDateTime(data['createdAt']),
+      fulfilledAt: parseDateTime(data['fulfilledAt']),
+      deductedFromInventory: (data['deductedFromInventory'] ?? false) as bool,
+      totalClaimedRecorded: (data['totalClaimedRecorded'] ?? false) as bool,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'claimId': claimId,
+      'customerId': customerId,
+      'customerName': customerName,
+      'claimedCount': claimedCount,
+      'status': status,
+      'createdAt': createdAt != null ? Timestamp.fromDate(createdAt!) : FieldValue.serverTimestamp(),
+      if (fulfilledAt != null) 'fulfilledAt': Timestamp.fromDate(fulfilledAt!),
+      'deductedFromInventory': deductedFromInventory,
+      'totalClaimedRecorded': totalClaimedRecorded,
+    };
   }
 }
 

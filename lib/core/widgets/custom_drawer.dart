@@ -4,7 +4,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../constants/app_assets.dart';
 import '../theme/app_colors.dart';
-import '../theme/theme_provider.dart';
 import '../../providers/farm_providers.dart';
 import '../../screens/user_profile_screen.dart';
 import '../../screens/admin_panel_screen.dart';
@@ -30,9 +29,8 @@ class CustomNavigationDrawer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final themeMode = ref.watch(themeModeProvider);
     final userAsync = ref.watch(currentUserStreamProvider);
-    final isDark = themeMode == ThemeMode.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final userName = (userAsync.value?.name.isNotEmpty == true)
         ? userAsync.value!.name
@@ -247,20 +245,6 @@ class CustomNavigationDrawer extends ConsumerWidget {
                     },
                   ),
                   _DrawerTile(
-                    icon: Icons.settings_outlined,
-                    label: 'App Settings & Security',
-                    trailing: Switch(
-                      value: isDark,
-                      activeThumbColor: AppColors.darkPrimaryGold,
-                      onChanged: (val) {
-                        ref.read(themeModeProvider.notifier).toggleTheme();
-                      },
-                    ),
-                    onTap: () {
-                      ref.read(themeModeProvider.notifier).toggleTheme();
-                    },
-                  ),
-                  _DrawerTile(
                     icon: Icons.info_outline_rounded,
                     label: 'About & Info',
                     onTap: () async {
@@ -339,13 +323,11 @@ class CustomNavigationDrawer extends ConsumerWidget {
 class _DrawerTile extends StatelessWidget {
   final IconData icon;
   final String label;
-  final Widget? trailing;
   final VoidCallback onTap;
 
   const _DrawerTile({
     required this.icon,
     required this.label,
-    this.trailing,
     required this.onTap,
   });
 
@@ -361,7 +343,6 @@ class _DrawerTile extends StatelessWidget {
           color: Colors.white,
         ),
       ),
-      trailing: trailing,
       onTap: onTap,
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),

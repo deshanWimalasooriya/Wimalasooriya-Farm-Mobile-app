@@ -796,47 +796,80 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         final lifetimeProfit = totalIncome - totalExpense;
         final isPositive = lifetimeProfit >= 0;
         final formatter = NumberFormat.currency(symbol: 'Rs. ', decimalDigits: 2);
+        final compactFormatter = NumberFormat.compactCurrency(symbol: 'Rs. ', decimalDigits: 1);
+
+        final cardDecoration = isPositive
+            ? BoxDecoration(
+                gradient: isDark
+                    ? const LinearGradient(
+                        colors: [Color(0xFF0E2920), Color(0xFF091B15)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      )
+                    : null,
+                color: isDark ? null : Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: isDark ? const Color(0xFF1F513B) : const Color(0xFFBBF7D0),
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.12 : 0.08),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              )
+            : BoxDecoration(
+                gradient: isDark
+                    ? const LinearGradient(
+                        colors: [Color(0xFF2B1317), Color(0xFF1C0C0F)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      )
+                    : null,
+                color: isDark ? null : Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFECACA),
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.12 : 0.08),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              );
 
         return Container(
           width: double.infinity,
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: isPositive
-                  ? (isDark
-                      ? [const Color(0xFF0F3822), const Color(0xFF082014)]
-                      : [const Color(0xFFDCFCE7), const Color(0xFFBBF7D0)])
-                  : (isDark
-                      ? [const Color(0xFF4A1515), const Color(0xFF2B0A0A)]
-                      : [const Color(0xFFFEE2E2), const Color(0xFFFECACA)]),
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: isPositive ? const Color(0xFF22C55E) : const Color(0xFFEF4444),
-              width: 1.5,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: (isPositive ? const Color(0xFF22C55E) : const Color(0xFFEF4444)).withOpacity(0.15),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
+          decoration: cardDecoration,
           child: Row(
             children: [
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: (isPositive ? const Color(0xFF22C55E) : const Color(0xFFEF4444)).withOpacity(0.2),
-                  shape: BoxShape.circle,
+                  color: isPositive
+                      ? (isDark ? const Color(0xFF14532D) : const Color(0xFFECFDF5))
+                      : (isDark ? const Color(0xFF450A0A) : const Color(0xFFFEF2F2)),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isPositive
+                        ? (isDark ? const Color(0xFF226947) : const Color(0xFFA7F3D0))
+                        : (isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFECACA)),
+                    width: 1,
+                  ),
                 ),
                 child: Icon(
                   isPositive ? Icons.trending_up_rounded : Icons.trending_down_rounded,
-                  color: isPositive ? const Color(0xFF22C55E) : const Color(0xFFEF4444),
-                  size: 28,
+                  color: isPositive
+                      ? (isDark ? const Color(0xFF6EE7B7) : const Color(0xFF14532D))
+                      : (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B)),
+                  size: 26,
                 ),
               ),
               const SizedBox(width: 14),
@@ -848,12 +881,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       'OVERALL LIFETIME PROFIT',
                       style: TextStyle(
                         fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.8,
-                        color: isDark ? Colors.white70 : const Color(0xFF475569),
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 5),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -862,34 +897,55 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.bold,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                           color: isPositive
-                              ? (isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D))
-                              : (isDark ? const Color(0xFFF87171) : const Color(0xFFB91C1C)),
+                              ? (isDark ? const Color(0xFFECFDF5) : const Color(0xFF14532D))
+                              : (isDark ? const Color(0xFFFEE2E2) : const Color(0xFF991B1B)),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(
-                    'In: ${NumberFormat.compactSimpleCurrency(name: 'Rs. ').format(totalIncome)}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? const Color(0xFF86EFAC) : const Color(0xFF166534),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF14532D).withValues(alpha: 0.55)
+                          : const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'In: ${compactFormatter.format(totalIncome)}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF166534),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Out: ${NumberFormat.compactSimpleCurrency(name: 'Rs. ').format(totalExpense)}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B),
+                  const SizedBox(height: 5),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF450A0A).withValues(alpha: 0.55)
+                          : const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'Out: ${compactFormatter.format(totalExpense)}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B),
+                      ),
                     ),
                   ),
                 ],

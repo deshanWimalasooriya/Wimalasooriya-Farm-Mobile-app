@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -9,7 +10,16 @@ import '../services/shareholder_report_service.dart';
 import '../utils/app_snackbar.dart';
 
 class ShareholdersScreen extends ConsumerStatefulWidget {
-  const ShareholdersScreen({super.key});
+  final int initialTabIndex;
+  final int? initialYear;
+  final int? initialQuarter;
+
+  const ShareholdersScreen({
+    super.key,
+    this.initialTabIndex = 0,
+    this.initialYear,
+    this.initialQuarter,
+  });
 
   @override
   ConsumerState<ShareholdersScreen> createState() => _ShareholdersScreenState();
@@ -20,12 +30,13 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
   late TabController _tabController;
   String _ledgerFilter = 'All';
 
-  // Monthly Profit Workflow State
+  // Quarterly Profit Workflow State
   late int _selectedYear;
-  late int _selectedMonth;
+  late int _selectedQuarter;
+  List<QuarterlyMonthBreakdown> _monthBreakdowns = const [];
   double _systemRevenue = 0.0;
   double _systemExpenses = 0.0;
-  bool _isLoadingMonthLedger = false;
+  bool _isLoadingQuarterLedger = false;
   bool _isConfirmingProfit = false;
   final _confirmedProfitCtrl = TextEditingController(text: '0.00');
   final _adjustmentReasonCtrl = TextEditingController();
@@ -40,15 +51,20 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
   void initState() {
     super.initState();
     final now = DateTime.now();
-    _selectedYear = now.year;
-    _selectedMonth = now.month;
-    _tabController = TabController(length: 4, vsync: this);
+    _selectedYear = widget.initialYear ?? now.year;
+    final initQ = widget.initialQuarter;
+    _selectedQuarter = (initQ != null && initQ >= 1 && initQ <= 4)
+        ? initQ
+        : quarterForMonth(now.month);
+    final safeTabIndex = widget.initialTabIndex.clamp(0, 3);
+    _tabController =
+        TabController(length: 4, vsync: this, initialIndex: safeTabIndex);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final equityService = ref.read(equityServiceProvider);
       equityService.ensureEquityConfigInitialized();
       equityService.syncShareholderSummary();
-      _loadSelectedMonthLedger();
+      _loadSelectedQuarterLedger();
     });
   }
 
@@ -62,30 +78,30 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
 
   bool _isAdminRole(String role) => role.toLowerCase().contains('admin');
 
-  String get _selectedMonthKey =>
-      '$_selectedYear-${_selectedMonth.toString().padLeft(2, '0')}';
+  String get _selectedQuarterKey => quarterKey(_selectedYear, _selectedQuarter);
 
   String get _selectedPeriodLabel =>
-      DateFormat('MMMM yyyy').format(DateTime(_selectedYear, _selectedMonth));
+      quarterDisplayLabel(_selectedYear, _selectedQuarter);
 
-  Future<void> _loadSelectedMonthLedger() async {
-    setState(() => _isLoadingMonthLedger = true);
+  Future<void> _loadSelectedQuarterLedger() async {
+    setState(() => _isLoadingQuarterLedger = true);
     try {
       final calc = await ref
           .read(equityServiceProvider)
-          .calculateMonthlyLedger(_selectedYear, _selectedMonth);
+          .calculateQuarterlyLedger(_selectedYear, _selectedQuarter);
       if (!mounted) return;
       setState(() {
-        _systemRevenue = calc.grossRevenue;
-        _systemExpenses = calc.operatingExpenses;
+        _monthBreakdowns = calc.months;
+        _systemRevenue = calc.totalRevenue;
+        _systemExpenses = calc.totalExpenses;
         _confirmedProfitCtrl.text = calc.netProfit.toStringAsFixed(2);
       });
     } catch (e) {
       if (mounted) {
-        AppSnackBar.showError(context, 'Error reading monthly ledger: $e');
+        AppSnackBar.showError(context, 'Error reading quarterly ledger: $e');
       }
     } finally {
-      if (mounted) setState(() => _isLoadingMonthLedger = false);
+      if (mounted) setState(() => _isLoadingQuarterLedger = false);
     }
   }
 
@@ -962,7 +978,7 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
     );
   }
 
-  // ==================== TAB 2: MONTHLY PROFIT & DIVIDEND CONFIRMATION ====================
+  // ==================== TAB 2: QUARTERLY PROFIT & DIVIDEND CONFIRMATION ====================
 
   Widget _buildMonthlyProfitsTab(bool isDark) {
     final config =
@@ -973,32 +989,46 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
     final logsAsync = ref.watch(monthlyProfitLogsStreamProvider);
     final logs = logsAsync.value ?? [];
 
-    final alreadyConfirmed =
-        logs.any((l) => l.monthKey == _selectedMonthKey && l.isConfirmed);
+    final lockingRecord = EquityService.findLockingRecordForQuarter(
+      logs: logs,
+      year: _selectedYear,
+      quarter: _selectedQuarter,
+    );
+    final alreadyLocked = lockingRecord != null;
 
     final systemProfit = _systemRevenue - _systemExpenses;
     final editedProfit =
         double.tryParse(_confirmedProfitCtrl.text.trim()) ?? systemProfit;
+    final hasPositiveProfit = editedProfit > 0;
 
     double totalPreviewInvestorPayout = 0.0;
-    for (final h in activeHolders) {
-      totalPreviewInvestorPayout +=
-          EquityService.calculateProportionalMonthlyDividend(
-        confirmedMonthlyProfit: editedProfit,
-        investorPoolPercent: config.investorPoolPercent,
-        sharesOwned: h.sharesOwned,
-        investorPoolLimit: config.investorPoolLimit,
-      );
+    if (hasPositiveProfit) {
+      for (final h in activeHolders) {
+        totalPreviewInvestorPayout +=
+            EquityService.calculateProportionalMonthlyDividend(
+          confirmedMonthlyProfit: editedProfit,
+          investorPoolPercent: config.investorPoolPercent,
+          sharesOwned: h.sharesOwned,
+          investorPoolLimit: config.investorPoolLimit,
+        );
+      }
     }
 
-    final months = List.generate(12, (i) => i + 1);
+    final quarters = [1, 2, 3, 4];
     final currentYear = DateTime.now().year;
-    final years = [currentYear - 1, currentYear, currentYear + 1];
+    final yearsSet = <int>{
+      currentYear - 2,
+      currentYear - 1,
+      currentYear,
+      currentYear + 1,
+      _selectedYear,
+    };
+    final years = yearsSet.toList()..sort();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       children: [
-        // Monthly Profit Confirmation Card
+        // Quarterly Profit Confirmation Card
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -1014,14 +1044,14 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(Icons.auto_graph_rounded,
+                  const Icon(Icons.auto_graph_rounded,
                       color: AppColors.darkPrimaryGold, size: 22),
-                  SizedBox(width: 8),
-                  Expanded(
+                  const SizedBox(width: 8),
+                  const Expanded(
                     child: Text(
-                      'Monthly Profit & Dividend Confirmation',
+                      'Quarterly Dividend Payout',
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
                       style: TextStyle(
@@ -1031,24 +1061,44 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                       ),
                     ),
                   ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.darkPrimaryGold.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppColors.darkPrimaryGold.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: const Text(
+                      '3-MO CYCLE',
+                      style: TextStyle(
+                        color: AppColors.darkPrimaryGold,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
 
-              // Month & Year Pickers
+              // Quarter & Year Pickers
               Row(
                 children: [
                   Expanded(
                     flex: 3,
                     child: DropdownButtonFormField<int>(
-                      initialValue: _selectedMonth,
+                      initialValue: _selectedQuarter,
+                      isExpanded: true,
                       dropdownColor: const Color(0xFF16264C),
                       style: const TextStyle(
                           color: Colors.white,
                           fontSize: 13,
                           fontWeight: FontWeight.bold),
                       decoration: InputDecoration(
-                        labelText: 'Month',
+                        labelText: 'Quarter',
                         labelStyle: const TextStyle(color: Colors.white60),
                         filled: true,
                         fillColor: const Color(0xFF0B1B3D),
@@ -1057,17 +1107,19 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                         border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10)),
                       ),
-                      items: months
-                          .map((m) => DropdownMenuItem(
-                                value: m,
+                      items: quarters
+                          .map((q) => DropdownMenuItem(
+                                value: q,
                                 child: Text(
-                                    DateFormat('MMMM').format(DateTime(2026, m))),
+                                  'Q$q (${quarterRangeLabel(q)})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ))
                           .toList(),
                       onChanged: (val) {
                         if (val != null) {
-                          setState(() => _selectedMonth = val);
-                          _loadSelectedMonthLedger();
+                          setState(() => _selectedQuarter = val);
+                          _loadSelectedQuarterLedger();
                         }
                       },
                     ),
@@ -1079,6 +1131,7 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                       initialValue: years.contains(_selectedYear)
                           ? _selectedYear
                           : currentYear,
+                      isExpanded: true,
                       dropdownColor: const Color(0xFF16264C),
                       style: const TextStyle(
                           color: Colors.white,
@@ -1103,7 +1156,7 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                       onChanged: (val) {
                         if (val != null) {
                           setState(() => _selectedYear = val);
-                          _loadSelectedMonthLedger();
+                          _loadSelectedQuarterLedger();
                         }
                       },
                     ),
@@ -1112,7 +1165,7 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
               ),
               const SizedBox(height: 12),
 
-              if (_isLoadingMonthLedger)
+              if (_isLoadingQuarterLedger)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: LinearProgressIndicator(
@@ -1121,7 +1174,7 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                   ),
                 ),
 
-              // System Calculated Values
+              // 3-Month Breakdown & Combined Quarterly Totals
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -1130,22 +1183,79 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                   border: Border.all(color: Colors.white12),
                 ),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _summaryLine('System Revenue ($_selectedPeriodLabel)',
+                    Text(
+                      'Included Monthly Breakdown ($_selectedQuarterKey)',
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        color: AppColors.darkPrimaryGold,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (_monthBreakdowns.isEmpty)
+                      const Text(
+                        'Calculating monthly breakdown...',
+                        style: TextStyle(color: Colors.white54, fontSize: 11),
+                      )
+                    else
+                      ..._monthBreakdowns.map((m) {
+                        final mProfit = m.netProfit;
+                        final profitColor = mProfit >= 0
+                            ? const Color(0xFF22C55E)
+                            : const Color(0xFFEF4444);
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${m.monthLabel} (In ${_lkrCompactFmt.format(m.revenue)} / Out ${_lkrCompactFmt.format(m.expenses)})',
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${mProfit >= 0 ? '' : '-'}LKR ${_lkrCompactFmt.format(mProfit.abs())}',
+                                style: TextStyle(
+                                  color: profitColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 11,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    const Divider(color: Colors.white12, height: 14),
+                    _summaryLine('Combined Revenue ($_selectedQuarterKey)',
                         'LKR ${_lkrFmt.format(_systemRevenue)}'),
                     const SizedBox(height: 4),
-                    _summaryLine('System Expenses ($_selectedPeriodLabel)',
+                    _summaryLine('Combined Expenses ($_selectedQuarterKey)',
                         'LKR ${_lkrFmt.format(_systemExpenses)}'),
                     const Divider(color: Colors.white12, height: 14),
-                    _summaryLine('System Overall Profit',
-                        'LKR ${_lkrFmt.format(systemProfit)}',
-                        gold: true),
+                    _summaryLine(
+                      'Combined Quarterly Net Profit',
+                      'LKR ${_lkrFmt.format(systemProfit)}',
+                      gold: true,
+                    ),
                   ],
                 ),
               ),
               const SizedBox(height: 12),
 
-              if (alreadyConfirmed)
+              if (alreadyLocked) ...[
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
@@ -1155,28 +1265,52 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                     border: Border.all(color: const Color(0xFF22C55E)),
                   ),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Icon(Icons.verified_rounded,
                           color: Color(0xFF22C55E), size: 20),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '$_selectedPeriodLabel ($_selectedMonthKey) has already been confirmed & distributed.',
+                          lockingRecord.monthKey == _selectedQuarterKey
+                              ? '$_selectedPeriodLabel ($_selectedQuarterKey) is PAID & LOCKED. Distributed LKR ${_lkrFmt.format(lockingRecord.totalAllocatedInvestorPayout)} to shareholders.'
+                              : '$_selectedQuarterKey is LOCKED because ${lockingRecord.periodLabel} (${lockingRecord.monthKey}) was already confirmed & distributed.',
                           style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600),
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                )
-              else ...[
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      disabledBackgroundColor:
+                          Colors.white.withValues(alpha: 0.08),
+                      disabledForegroundColor: Colors.white54,
+                    ),
+                    onPressed: null,
+                    icon: const Icon(Icons.lock_rounded, size: 18),
+                    label: Text(
+                      'Locked — $_selectedQuarterKey Already Paid',
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ] else ...[
                 _modalTextField(
                   _confirmedProfitCtrl,
-                  'Final Confirmed Monthly Profit (LKR)',
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true, signed: true),
+                  'Final Confirmed Quarterly Profit (LKR)',
+                  keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true, signed: true),
                   onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 10),
@@ -1185,6 +1319,37 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                   'Optional Adjustment Note (reserves, offline costs)',
                 ),
                 const SizedBox(height: 12),
+
+                if (!hasPositiveProfit)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEF4444).withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.6),
+                      ),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.info_outline_rounded,
+                            color: Color(0xFFFCA5A5), size: 18),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Zero or negative profit quarter — dividend distribution is blocked until net profit exceeds LKR 0.',
+                            style: TextStyle(
+                              color: Color(0xFFFCA5A5),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
 
                 // Live Proportional Payout Preview Table
                 Container(
@@ -1202,7 +1367,7 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                         children: [
                           Expanded(
                             child: Text(
-                              'Live Shareholder Payout Preview (${config.investorPoolPercent.toStringAsFixed(1)}% Pool)',
+                              'Live Quarterly Payout Preview (${config.investorPoolPercent.toStringAsFixed(1)}% Pool)',
                               overflow: TextOverflow.ellipsis,
                               maxLines: 1,
                               style: const TextStyle(
@@ -1216,7 +1381,7 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Formula: Profit × ${config.investorPoolPercent.toStringAsFixed(1)}% × (Shares / ${_intFmt.format(config.investorPoolLimit)})',
+                        'Formula: Quarterly Profit × ${config.investorPoolPercent.toStringAsFixed(1)}% × (Shares / ${_intFmt.format(config.investorPoolLimit)})',
                         style: const TextStyle(color: Colors.white54, fontSize: 10),
                       ),
                       const Divider(color: Colors.white12, height: 14),
@@ -1227,13 +1392,15 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                         )
                       else
                         ...activeHolders.map((h) {
-                          final div =
-                              EquityService.calculateProportionalMonthlyDividend(
-                            confirmedMonthlyProfit: editedProfit,
-                            investorPoolPercent: config.investorPoolPercent,
-                            sharesOwned: h.sharesOwned,
-                            investorPoolLimit: config.investorPoolLimit,
-                          );
+                          final div = hasPositiveProfit
+                              ? EquityService.calculateProportionalMonthlyDividend(
+                                  confirmedMonthlyProfit: editedProfit,
+                                  investorPoolPercent:
+                                      config.investorPoolPercent,
+                                  sharesOwned: h.sharesOwned,
+                                  investorPoolLimit: config.investorPoolLimit,
+                                )
+                              : 0.0;
                           final pct = h.ownershipPercentage(config.totalShares);
                           return Padding(
                             padding: const EdgeInsets.symmetric(vertical: 3),
@@ -1254,6 +1421,9 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                                     color: AppColors.darkPrimaryGold,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures()
+                                    ],
                                   ),
                                 ),
                               ],
@@ -1278,9 +1448,9 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                       backgroundColor: AppColors.darkPrimaryGold,
                       foregroundColor: const Color(0xFF0B1B3D),
                     ),
-                    onPressed: _isConfirmingProfit
+                    onPressed: (_isConfirmingProfit || !hasPositiveProfit)
                         ? null
-                        : () => _confirmAndDistributeMonth(
+                        : () => _confirmAndDistributeQuarter(
                               context,
                               systemProfit: systemProfit,
                               confirmedProfit: editedProfit,
@@ -1290,7 +1460,7 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                     label: Text(
                       _isConfirmingProfit
                           ? 'Confirming...'
-                          : 'Confirm & Distribute Monthly Profit',
+                          : 'Confirm & Distribute $_selectedQuarterKey Profit',
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
                       style: const TextStyle(fontWeight: FontWeight.bold),
@@ -1304,7 +1474,7 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
         const SizedBox(height: 22),
 
         Text(
-          'Monthly Income & Profit Logs',
+          'Quarterly & Historical Profit Logs',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
@@ -1318,9 +1488,9 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
               return _buildEmptyState(
                 isDark: isDark,
                 icon: Icons.calendar_month_outlined,
-                title: 'No Confirmed Monthly Profits Yet',
+                title: 'No Confirmed Dividend Periods Yet',
                 subtitle:
-                    'Select a month above to review system profit and confirm investor distributions.',
+                    'Select a quarter above to review the 3-month profit totals and confirm investor distributions.',
               );
             }
             return Column(
@@ -1341,6 +1511,8 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
   }
 
   Widget _buildMonthlyLogCard(bool isDark, MonthlyProfitLog log) {
+    final isQuarterly =
+        log.periodType == 'quarterly' || log.monthKey.contains('-Q');
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -1368,6 +1540,28 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: (isQuarterly
+                          ? AppColors.darkPrimaryGold
+                          : Colors.blueAccent)
+                      .withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  isQuarterly ? 'QUARTERLY' : 'MONTHLY',
+                  style: TextStyle(
+                    color: isQuarterly
+                        ? AppColors.darkPrimaryGold
+                        : Colors.lightBlueAccent,
+                    fontSize: 9,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -1376,7 +1570,7 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                   border: Border.all(color: const Color(0xFF22C55E)),
                 ),
                 child: const Text(
-                  'CONFIRMED',
+                  'PAID / LOCKED',
                   style: TextStyle(
                     color: Color(0xFF22C55E),
                     fontSize: 10,
@@ -1422,6 +1616,16 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
               ),
             ],
           ),
+          if (log.coveredMonths.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Covered Months: ${log.coveredMonths.join(', ')}',
+              style: TextStyle(
+                fontSize: 11,
+                color: isDark ? Colors.white54 : Colors.black54,
+              ),
+            ),
+          ],
           if (log.adjustmentReason.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
@@ -1447,7 +1651,7 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
     );
   }
 
-  Future<void> _confirmAndDistributeMonth(
+  Future<void> _confirmAndDistributeQuarter(
     BuildContext context, {
     required double systemProfit,
     required double confirmedProfit,
@@ -1459,15 +1663,16 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
         backgroundColor: const Color(0xFF16264C),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text(
-          'Confirm Monthly Profit?',
+          'Confirm Quarterly Dividend Payout?',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         content: Text(
-          'Period: $_selectedPeriodLabel ($_selectedMonthKey)\n'
+          'Period: $_selectedPeriodLabel ($_selectedQuarterKey)\n'
+          'Covered Months: ${coveredMonthsForQuarter(_selectedYear, _selectedQuarter).join(', ')}\n'
           'System Profit: LKR ${_lkrFmt.format(systemProfit)}\n'
           'Final Confirmed Profit: LKR ${_lkrFmt.format(confirmedProfit)}\n'
           'Total Investor Payout Credited: LKR ${_lkrFmt.format(totalInvestorPayout)}\n\n'
-          'This locks $_selectedMonthKey and credits every active shareholder\'s unpaid dividend balance.',
+          'This locks $_selectedQuarterKey and its 3 months to prevent duplicate payouts, and credits every active shareholder\'s unpaid dividend balance.',
           style: const TextStyle(color: Colors.white70, fontSize: 13),
         ),
         actions: [
@@ -1492,9 +1697,9 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
 
     setState(() => _isConfirmingProfit = true);
     try {
-      await ref.read(equityServiceProvider).confirmMonthlyProfitAndDistribute(
+      await ref.read(equityServiceProvider).confirmQuarterlyProfitAndDistribute(
             year: _selectedYear,
-            month: _selectedMonth,
+            quarter: _selectedQuarter,
             systemRevenue: _systemRevenue,
             systemExpenses: _systemExpenses,
             confirmedProfit: confirmedProfit,
@@ -1504,7 +1709,7 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
       if (context.mounted) {
         AppSnackBar.showSuccess(
           context,
-          '$_selectedPeriodLabel confirmed and monthly dividends credited!',
+          '$_selectedPeriodLabel confirmed and quarterly dividends credited!',
         );
       }
     } catch (e) {
@@ -2394,6 +2599,8 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
 
             return AlertDialog(
               backgroundColor: const Color(0xFF16264C),
+              insetPadding:
+                  const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
               title: const Row(
                 children: [
@@ -2412,11 +2619,13 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                   ),
                 ],
               ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              content: SizedBox(
+                width: math.min(MediaQuery.of(ctx).size.width - 40, 420),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                     _modalTextField(
                       valuationCtrl,
                       'Company Valuation (LKR)',
@@ -2485,7 +2694,8 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
                         ],
                       ),
                     ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               actions: [

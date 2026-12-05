@@ -113,6 +113,24 @@ final customerShopsStreamProvider = StreamProvider<List<AppUser>>((ref) {
   return db.streamCustomerShops();
 });
 
+final eggBagClaimsStreamProvider = StreamProvider<List<EggBagClaim>>((ref) {
+  final db = ref.watch(databaseServiceProvider);
+  return db.streamEggBagClaims();
+});
+
+final specificCustomerOrdersStreamProvider =
+    StreamProvider.family<List<CustomerOrder>, String>((ref, customerId) {
+  final db = ref.watch(databaseServiceProvider);
+  if (customerId.isEmpty) return Stream.value([]);
+  return db.streamCustomerOrders(customerId);
+});
+
+final specificCustomerEggBagClaimsStreamProvider =
+    StreamProvider.family<List<EggBagClaim>, String>((ref, customerId) {
+  final db = ref.watch(databaseServiceProvider);
+  return db.streamCustomerEggBagClaims(customerId);
+});
+
 final adminNotificationsStreamProvider = StreamProvider<List<FarmNotification>>((ref) {
   final db = ref.watch(databaseServiceProvider);
   return db.streamAdminNotifications();
@@ -153,6 +171,16 @@ final expiringVehiclesProvider = Provider<List<Map<String, dynamic>>>((ref) {
 
 // Time-Range Filter Provider for Dashboard (Daily, Weekly, Monthly, Yearly)
 final dashboardTimeRangeProvider = StateProvider<String>((ref) => 'Weekly');
+
+// Y-Axis Scale Selector for Dashboard Production Efficiency Chart (1, 10, 1000)
+final dashboardProductionScaleProvider = StateProvider<int>((ref) => 1000);
+
+// Y-Axis Scale Selector for Dashboard Financial Comparison Chart (1, 10, 100, 1000)
+final dashboardFinancialScaleProvider = StateProvider<int>((ref) => 1000);
+
+// Flock Size Over Time Chart Filters
+final flockChartRangeProvider = StateProvider<String>((ref) => '30D'); // 7D, 30D, 90D, 1Y, All
+final flockChartScaleProvider = StateProvider<int>((ref) => 0); // 0=Auto, 1, 10, 100, 1000
 
 // Active Navigation Tab Provider (0: Dashboard, 1: Flock, 2: Home, 3: Finance, 4: Menu)
 final activeNavTabProvider = StateProvider<int>((ref) => 2); // Default to Home
