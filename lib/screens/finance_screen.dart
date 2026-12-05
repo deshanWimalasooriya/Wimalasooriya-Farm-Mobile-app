@@ -977,39 +977,48 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              const Flexible(
                 child: Text(
                   'EGG SALES',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, letterSpacing: 0.8),
                   overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
                 ),
               ),
+              const SizedBox(width: 8),
 
               // Editable Unit Egg Price Badge
-              InkWell(
-                onTap: () => _showEditUnitEggPriceDialog(context, unitPrice),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0x26D4AF37),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.darkPrimaryGold, width: 1),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Unit Price: Rs. ${unitPrice.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                          color: AppColors.darkPrimaryGold,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
+              Flexible(
+                flex: 2,
+                child: InkWell(
+                  onTap: () => _showEditUnitEggPriceDialog(context, unitPrice),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0x26D4AF37),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.darkPrimaryGold, width: 1),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            'Unit Price: Rs. ${unitPrice.toStringAsFixed(2)}',
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                            style: const TextStyle(
+                              color: AppColors.darkPrimaryGold,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.edit, size: 14, color: AppColors.darkPrimaryGold),
-                    ],
+                        const SizedBox(width: 4),
+                        const Icon(Icons.edit, size: 14, color: AppColors.darkPrimaryGold),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1306,6 +1315,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                   : null;
 
               return DropdownButtonFormField<String>(
+                isExpanded: true,
                 value: validWorkerId,
                 dropdownColor: const Color(0xFF0B1B3D),
                 style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
@@ -1319,6 +1329,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     child: Text(
                       '${w.name} (${w.role}) — Rs. ${formatter.format(w.monthlySalary.toInt())}',
                       overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
                     ),
                   );
                 }).toList(),
@@ -1429,7 +1440,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       });
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                       decoration: BoxDecoration(
                         color: isVehicleMode ? AppColors.darkPrimaryGold : Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
@@ -1443,13 +1454,17 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                             size: 16,
                             color: isVehicleMode ? const Color(0xFF0B1B3D) : (isDark ? Colors.white70 : Colors.black87),
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Vehicle Maintenance',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: isVehicleMode ? const Color(0xFF0B1B3D) : (isDark ? Colors.white70 : Colors.black87),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              'Vehicle Maintenance',
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: isVehicleMode ? const Color(0xFF0B1B3D) : (isDark ? Colors.white70 : Colors.black87),
+                              ),
                             ),
                           ),
                         ],
@@ -1468,7 +1483,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       });
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                       decoration: BoxDecoration(
                         color: !isVehicleMode ? AppColors.darkPrimaryGold : Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
@@ -1482,13 +1497,17 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                             size: 16,
                             color: !isVehicleMode ? const Color(0xFF0B1B3D) : (isDark ? Colors.white70 : Colors.black87),
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Factory Maintenance',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: !isVehicleMode ? const Color(0xFF0B1B3D) : (isDark ? Colors.white70 : Colors.black87),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              'Factory Maintenance',
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: !isVehicleMode ? const Color(0xFF0B1B3D) : (isDark ? Colors.white70 : Colors.black87),
+                              ),
                             ),
                           ),
                         ],
@@ -1504,6 +1523,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           if (isVehicleMode) ...[
             // Vehicle Selector Dropdown
             DropdownButtonFormField<String?>(
+              isExpanded: true,
               value: vehicles.any((v) => v.vehicleId == _selectedMaintVehicle?.vehicleId) ? _selectedMaintVehicle?.vehicleId : null,
               dropdownColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,
               style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
@@ -1516,12 +1536,21 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                   ? [
                       const DropdownMenuItem<String?>(
                         value: null,
-                        child: Text('No vehicles registered in fleet', style: TextStyle(color: Colors.white70)),
+                        child: Text(
+                          'No vehicles registered in fleet',
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                          style: TextStyle(color: Colors.white70),
+                        ),
                       ),
                     ]
                   : vehicles.map((v) => DropdownMenuItem<String?>(
                         value: v.vehicleId,
-                        child: Text('${v.regNumber} (${v.vehicleType})'),
+                        child: Text(
+                          '${v.regNumber} (${v.vehicleType})',
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
                       )).toList(),
               onChanged: (val) {
                 setState(() {
@@ -1548,6 +1577,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
 
             // Vehicle Maintenance Type
             DropdownButtonFormField<String>(
+              isExpanded: true,
               value: _maintType,
               dropdownColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,
               style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
@@ -1565,58 +1595,119 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                 'Battery / Electrical',
                 'Body Work',
                 'Inspection / Emission',
-              ].map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
+              ]
+                  .map(
+                    (t) => DropdownMenuItem(
+                      value: t,
+                      child: Text(t, overflow: TextOverflow.ellipsis, maxLines: 1),
+                    ),
+                  )
+                  .toList(),
               onChanged: (val) {
                 if (val != null) setState(() => _maintType = val);
               },
             ),
             const SizedBox(height: 12),
 
-            // Driver Selector & Odometer Row
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String?>(
-                    value: availableDrivers.contains(_selectedMaintDriverName) ? _selectedMaintDriverName : null,
-                    dropdownColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,
-                    style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
-                    decoration: InputDecoration(
-                      labelText: 'Driver',
-                      prefixIcon: const Icon(Icons.person_rounded, color: AppColors.darkPrimaryGold, size: 20),
-                      fillColor: isDark ? const Color(0xFF0B1B3D) : const Color(0xFFF1F5F9),
+            // Driver Selector & Odometer (responsive stack on narrow screens)
+            LayoutBuilder(
+              builder: (ctx, constraints) {
+                final driverField = DropdownButtonFormField<String?>(
+                  isExpanded: true,
+                  value: availableDrivers.contains(_selectedMaintDriverName)
+                      ? _selectedMaintDriverName
+                      : null,
+                  dropdownColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,
+                  style: TextStyle(
+                    color: isDark ? Colors.white : const Color(0xFF0B1B3D),
+                    fontSize: 13,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Driver',
+                    prefixIcon: const Icon(
+                      Icons.person_rounded,
+                      color: AppColors.darkPrimaryGold,
+                      size: 18,
                     ),
-                    items: [
-                      const DropdownMenuItem<String?>(value: null, child: Text('None / Unknown')),
-                      ...availableDrivers.map((d) => DropdownMenuItem<String?>(
-                            value: d,
-                            child: Text(d, overflow: TextOverflow.ellipsis),
-                          )),
+                    prefixIconConstraints:
+                        const BoxConstraints(minWidth: 36, minHeight: 20),
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+                    fillColor:
+                        isDark ? const Color(0xFF0B1B3D) : const Color(0xFFF1F5F9),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text(
+                        'None / Unknown',
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    ),
+                    ...availableDrivers.map(
+                      (d) => DropdownMenuItem<String?>(
+                        value: d,
+                        child: Text(
+                          d,
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: (val) {
+                    setState(() {
+                      _selectedMaintDriverName = val;
+                      final matched = workers.where((w) => w.name == val).toList();
+                      if (matched.isNotEmpty) {
+                        _selectedMaintDriverId = matched.first.workerId;
+                      }
+                    });
+                  },
+                );
+
+                final odometerField = TextField(
+                  controller: _maintOdometerController,
+                  keyboardType: TextInputType.number,
+                  style: TextStyle(
+                    color: isDark ? Colors.white : const Color(0xFF0B1B3D),
+                    fontSize: 13,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Odometer (km)',
+                    prefixIcon: const Icon(
+                      Icons.speed_rounded,
+                      color: AppColors.darkPrimaryGold,
+                      size: 18,
+                    ),
+                    prefixIconConstraints:
+                        const BoxConstraints(minWidth: 36, minHeight: 20),
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+                    fillColor:
+                        isDark ? const Color(0xFF0B1B3D) : const Color(0xFFF1F5F9),
+                  ),
+                );
+
+                if (constraints.maxWidth < 330) {
+                  return Column(
+                    children: [
+                      driverField,
+                      const SizedBox(height: 12),
+                      odometerField,
                     ],
-                    onChanged: (val) {
-                      setState(() {
-                        _selectedMaintDriverName = val;
-                        final matched = workers.where((w) => w.name == val).toList();
-                        if (matched.isNotEmpty) {
-                          _selectedMaintDriverId = matched.first.workerId;
-                        }
-                      });
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _maintOdometerController,
-                    keyboardType: TextInputType.number,
-                    style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
-                    decoration: InputDecoration(
-                      labelText: 'Odometer (km)',
-                      prefixIcon: const Icon(Icons.speed_rounded, color: AppColors.darkPrimaryGold, size: 20),
-                      fillColor: isDark ? const Color(0xFF0B1B3D) : const Color(0xFFF1F5F9),
-                    ),
-                  ),
-                ),
-              ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(flex: 3, child: driverField),
+                    const SizedBox(width: 10),
+                    Expanded(flex: 2, child: odometerField),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 12),
           ],
@@ -1711,7 +1802,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     });
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                     decoration: BoxDecoration(
                       color: _foodMedType == 'Feed' ? AppColors.darkPrimaryGold : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
@@ -1720,7 +1811,10 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     child: Center(
                       child: Text(
                         'Feed (Bags/Packets)',
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
                         style: TextStyle(
+                          fontSize: 12,
                           color: _foodMedType == 'Feed' ? const Color(0xFF0B1B3D) : Colors.white,
                           fontWeight: FontWeight.bold,
                         ),
@@ -1740,7 +1834,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     });
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                     decoration: BoxDecoration(
                       color: _foodMedType == 'Medicine' ? AppColors.darkPrimaryGold : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
@@ -1749,7 +1843,10 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     child: Center(
                       child: Text(
                         'Medicine / Vet',
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
                         style: TextStyle(
+                          fontSize: 12,
                           color: _foodMedType == 'Medicine' ? const Color(0xFF0B1B3D) : Colors.white,
                           fontWeight: FontWeight.bold,
                         ),
@@ -1766,15 +1863,20 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'SELECT FROM CATALOG',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.8,
-                  color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
+              Expanded(
+                child: Text(
+                  'SELECT FROM CATALOG',
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.8,
+                    color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               InkWell(
                 onTap: _showAddCatalogItemDialog,
                 borderRadius: BorderRadius.circular(6),
@@ -1993,13 +2095,16 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        FittedBox(
-                          child: Text(
-                            'Rs. ${formatter.format(totalIncome.toInt())}',
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF22C55E),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'Rs. ${formatter.format(totalIncome.toInt())}',
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF22C55E),
+                              ),
                             ),
                           ),
                         ),
@@ -2020,13 +2125,16 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        FittedBox(
-                          child: Text(
-                            'Rs. ${formatter.format(totalExpenses.toInt())}',
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFFEF4444),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'Rs. ${formatter.format(totalExpenses.toInt())}',
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFEF4444),
+                              ),
                             ),
                           ),
                         ),
@@ -2130,8 +2238,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                           size: 20,
                         ),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 12),
                       Expanded(
+                        flex: 3,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -2205,12 +2314,20 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        '${isIncome ? '+' : '-'} Rs. ${formatter.format(tx.amount.toInt())}',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: isIncome ? const Color(0xFF22C55E) : const Color(0xFFEF4444),
+                      Flexible(
+                        flex: 2,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            '${isIncome ? '+' : '-'} Rs. ${formatter.format(tx.amount.toInt())}',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: isIncome ? const Color(0xFF22C55E) : const Color(0xFFEF4444),
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -2218,6 +2335,10 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                         icon: const Icon(Icons.undo_rounded, size: 18, color: AppColors.darkPrimaryGold),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
+                        style: IconButton.styleFrom(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          minimumSize: const Size(28, 28),
+                        ),
                         tooltip: 'Undo Transaction',
                         onPressed: () => _confirmUndoTransaction(tx, formatter),
                       ),
