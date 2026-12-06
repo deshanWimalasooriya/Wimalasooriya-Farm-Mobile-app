@@ -233,6 +233,11 @@ final shareRequestsStreamProvider = StreamProvider<List<ShareRequest>>((ref) {
   return ref.watch(equityServiceProvider).streamShareRequests();
 });
 
+final pendingShareholdersStreamProvider =
+    StreamProvider<List<PendingShareholderSignup>>((ref) {
+  return ref.watch(equityServiceProvider).streamPendingShareholders();
+});
+
 // ==================== SUPPORT CHAT PROVIDERS ====================
 final supportChatsStreamProvider = StreamProvider<List<SupportChat>>((ref) {
   return ref.watch(supportChatServiceProvider).streamSupportChats();

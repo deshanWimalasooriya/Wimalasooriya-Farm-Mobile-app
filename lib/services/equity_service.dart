@@ -196,6 +196,23 @@ class EquityService {
     });
   }
 
+  /// Streams self-registered investor accounts using a single-field query
+  /// (`role == 'shareholder'`) and filters/sorts pending entries in Dart to
+  /// avoid any missing composite-index errors.
+  Stream<List<PendingShareholderSignup>> streamPendingShareholders() {
+    return usersCol
+        .where('role', isEqualTo: 'shareholder')
+        .snapshots()
+        .map((snapshot) {
+      final candidates = snapshot.docs
+          .map((doc) => PendingShareholderSignup.fromMap(doc.data(), doc.id));
+      return filterAndSortPendingShareholders(
+        candidates: candidates,
+        activeShareholderUids: const {},
+      );
+    });
+  }
+
   // ==================== INITIALIZATION & EQUITY SETTINGS ====================
 
   Future<void> ensureEquityConfigInitialized() async {
@@ -606,6 +623,213 @@ class EquityService {
         } catch (_) {}
       }
     }
+  }
+
+  /// Atomically approves a self-registered investor from `users/{uid}`:
+  /// 1. Creates `shareholders/{uid}` with exact schema fields (default 0 shares).
+  /// 2. Updates `equityDocRef` (`farm_settings/equity`) counters & share pool.
+  /// 3. Marks `users/{uid}` as `'active'` with `approvedAt`.
+  /// 4. Optionally logs an initial `share_transactions` issue if `initialShares > 0`.
+  /// 5. Writes a crash-proof audit entry to `activity_logs`.
+  Future<void> approvePendingShareholder({
+    required PendingShareholderSignup applicant,
+    int initialShares = 0,
+    String certificateNo = '',
+    String notes = 'Self-registered shareholder approved by admin',
+  }) async {
+    final uid = applicant.uid.trim();
+    if (uid.isEmpty) {
+      throw Exception('Invalid applicant user ID.');
+    }
+    if (initialShares < 0) {
+      throw Exception('Initial shares cannot be negative.');
+    }
+
+    final adminUid = FirebaseAuth.instance.currentUser?.uid ?? 'admin';
+    String approvedName = applicant.name.trim();
+    String approvedEmail = applicant.email.trim();
+
+    await _firestore.runTransaction((transaction) async {
+      final eqSnap = await transaction.get(equityDocRef);
+      final holderRef = shareholdersCol.doc(uid);
+      final holderSnap = await transaction.get(holderRef);
+      final userRef = usersCol.doc(uid);
+      final userSnap = await transaction.get(userRef);
+
+      if (holderSnap.exists && holderSnap.data() != null) {
+        final existingStatus =
+            (holderSnap.data()!['status'] ?? 'active').toString().toLowerCase();
+        if (existingStatus == 'active') {
+          throw Exception(
+            '${approvedName.isNotEmpty ? approvedName : approvedEmail} is already an active shareholder.',
+          );
+        }
+      }
+
+      final userData = userSnap.data() ?? const <String, dynamic>{};
+      final cleanName =
+          (userData['name'] ?? applicant.name).toString().trim();
+      final cleanEmail =
+          (userData['email'] ?? applicant.email).toString().trim();
+      final cleanPhone =
+          (userData['phone'] ?? applicant.phone).toString().trim();
+      final cleanNic = (userData['nic'] ?? applicant.nic).toString().trim();
+      final cleanBankName = (userData['bankName'] ?? '').toString().trim();
+      final cleanBankBranch = (userData['bankBranch'] ?? '').toString().trim();
+      final cleanAccountNo =
+          (userData['accountNumber'] ?? '').toString().trim();
+      final cleanAccountHolder =
+          (userData['accountHolderName'] ?? '').toString().trim();
+
+      if (cleanName.isNotEmpty) approvedName = cleanName;
+      if (cleanEmail.isNotEmpty) approvedEmail = cleanEmail;
+
+      final config = eqSnap.exists && eqSnap.data() != null
+          ? EquityConfig.fromMap(eqSnap.data()!)
+          : const EquityConfig();
+
+      if (config.activeShareholderCount + 1 > config.maxShareholders) {
+        throw Exception(
+          'Cannot approve: Pvt Ltd legal limit of ${config.maxShareholders} active shareholders reached.',
+        );
+      }
+      if (initialShares > 0 &&
+          config.allocatedInvestorShares + initialShares >
+              config.investorPoolLimit) {
+        throw Exception(
+          'Allocation exceeds remaining ${config.investorPoolPercent.toStringAsFixed(1)}% investor pool (${config.availableInvestorShares} shares available).',
+        );
+      }
+
+      final totalValue = initialShares * config.sharePriceLkr;
+      final cert = certificateNo.trim().isNotEmpty
+          ? certificateNo.trim()
+          : (initialShares > 0
+              ? 'CERT-${DateTime.now().year}-${uid.substring(0, math.min(6, uid.length)).toUpperCase()}'
+              : '');
+
+      transaction.set(
+        equityDocRef,
+        {
+          'companyValuationLkr': config.companyValuationLkr,
+          'investorPoolPercent': config.investorPoolPercent,
+          'totalShares': config.totalShares,
+          'founderShares': config.founderShares,
+          'investorPoolLimit': config.investorPoolLimit,
+          'allocatedInvestorShares':
+              config.allocatedInvestorShares + initialShares,
+          'sharePriceLkr': config.sharePriceLkr,
+          'maxShareholders': config.maxShareholders,
+          'activeShareholderCount': config.activeShareholderCount + 1,
+          'minDividendPayoutLkr': config.minDividendPayoutLkr,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      transaction.set(
+        holderRef,
+        {
+          'uid': uid,
+          'name': approvedName,
+          'email': approvedEmail,
+          'phone': cleanPhone,
+          'nic': cleanNic,
+          'bankName': cleanBankName,
+          'bankBranch': cleanBankBranch,
+          'accountNumber': cleanAccountNo,
+          'accountHolderName':
+              cleanAccountHolder.isNotEmpty ? cleanAccountHolder : approvedName,
+          'sharesOwned': initialShares,
+          'totalInvestedLkr': totalValue,
+          'certificateNo': cert,
+          'status': 'active',
+          'unpaidDividendBalanceLkr': 0.0,
+          'totalDividendsEarnedLkr': 0.0,
+          'totalDividendsPaidLkr': 0.0,
+          'joinedAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      transaction.set(
+        userRef,
+        {
+          'status': 'active',
+          'approvedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      if (initialShares > 0) {
+        final txRef = shareTransactionsCol.doc();
+        transaction.set(txRef, {
+          'type': 'issue',
+          'shareholderUid': uid,
+          'shareholderName': approvedName,
+          'shares': initialShares,
+          'pricePerShare': config.sharePriceLkr,
+          'totalValueLkr': totalValue,
+          'certificateRef': cert,
+          'notes': notes.trim().isNotEmpty
+              ? notes.trim()
+              : 'Initial share allocation on approval',
+          'performedBy': adminUid,
+          'timestamp': FieldValue.serverTimestamp(),
+        });
+      }
+    });
+
+    unawaited(
+      ActivityLogService.log(
+        action: 'shareholder_approved',
+        category: 'Equity',
+        title: 'Shareholder Sign-Up Approved',
+        description:
+            'Approved $approvedName ($approvedEmail) as Shareholder with $initialShares initial shares',
+        targetId: uid,
+        metadata: {
+          'uid': uid,
+          'email': approvedEmail,
+          'shares': initialShares,
+        },
+      ),
+    );
+  }
+
+  /// Marks a self-registered investor account in `users/{uid}` as `'rejected'`
+  /// without creating a `shareholders/{uid}` document.
+  Future<void> rejectPendingShareholder({
+    required PendingShareholderSignup applicant,
+  }) async {
+    final uid = applicant.uid.trim();
+    if (uid.isEmpty) {
+      throw Exception('Invalid applicant user ID.');
+    }
+
+    await usersCol.doc(uid).set(
+      {
+        'status': 'rejected',
+        'rejectedAt': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+
+    unawaited(
+      ActivityLogService.log(
+        action: 'shareholder_rejected',
+        category: 'Equity',
+        title: 'Shareholder Sign-Up Rejected',
+        description:
+            'Rejected self-registered investor ${applicant.name} (${applicant.email})',
+        targetId: uid,
+        metadata: {
+          'uid': uid,
+          'email': applicant.email,
+        },
+      ),
+    );
   }
 
   Future<void> deleteShareholder({

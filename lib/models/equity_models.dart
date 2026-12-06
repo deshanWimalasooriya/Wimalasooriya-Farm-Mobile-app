@@ -693,3 +693,63 @@ class CycleFinancialCalculation {
 
   double get netProfit => grossRevenue - operatingExpenses;
 }
+
+class PendingShareholderSignup {
+  final String uid;
+  final String name;
+  final String email;
+  final String phone;
+  final String nic;
+  final String status; // 'pending' | 'active' | 'rejected' | ''
+  final DateTime? createdAt;
+
+  const PendingShareholderSignup({
+    required this.uid,
+    required this.name,
+    required this.email,
+    this.phone = '',
+    this.nic = '',
+    this.status = 'pending',
+    this.createdAt,
+  });
+
+  factory PendingShareholderSignup.fromMap(
+    Map<String, dynamic> data,
+    String id,
+  ) {
+    return PendingShareholderSignup(
+      uid: (data['uid'] ?? id).toString(),
+      name: (data['name'] ?? '').toString().trim(),
+      email: (data['email'] ?? '').toString().trim(),
+      phone: (data['phone'] ?? '').toString().trim(),
+      nic: (data['nic'] ?? '').toString().trim(),
+      status: (data['status'] ?? '').toString().trim().toLowerCase(),
+      createdAt: parseEquityDateTime(data['createdAt']),
+    );
+  }
+}
+
+/// Filters and sorts self-registered shareholder accounts in Dart so
+/// Firestore only needs a single-field `.where('role', isEqualTo: 'shareholder')`
+/// query with no composite index.
+List<PendingShareholderSignup> filterAndSortPendingShareholders({
+  required Iterable<PendingShareholderSignup> candidates,
+  required Set<String> activeShareholderUids,
+}) {
+  final filtered = candidates.where((c) {
+    if (c.uid.trim().isEmpty) return false;
+    if (activeShareholderUids.contains(c.uid)) return false;
+    final st = c.status;
+    if (st == 'rejected' || st == 'active' || st == 'approved') {
+      return false;
+    }
+    return st == 'pending' || st.isEmpty;
+  }).toList();
+
+  filtered.sort((a, b) {
+    final aTime = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+    final bTime = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+    return bTime.compareTo(aTime);
+  });
+  return filtered;
+}

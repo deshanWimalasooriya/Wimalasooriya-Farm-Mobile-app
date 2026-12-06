@@ -175,6 +175,14 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
     final requestsAsync = ref.watch(shareRequestsStreamProvider);
     final pendingReqCount =
         (requestsAsync.value ?? []).where((r) => r.isPending).length;
+    final pendingSignupsRaw =
+        ref.watch(pendingShareholdersStreamProvider).value ?? const [];
+    final activeHolderUids =
+        holders.where((h) => h.isActive).map((h) => h.uid).toSet();
+    final pendingSignupCount = filterAndSortPendingShareholders(
+      candidates: pendingSignupsRaw,
+      activeShareholderUids: activeHolderUids,
+    ).length;
 
     return Scaffold(
       backgroundColor:
@@ -230,7 +238,33 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
           unselectedLabelColor: Colors.white70,
           labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           tabs: [
-            const Tab(text: 'Overview'),
+            Tab(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Overview'),
+                  if (pendingSignupCount > 0) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF22C55E),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$pendingSignupCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
             const Tab(text: 'Profits & Payouts'),
             Tab(
               child: Row(
@@ -307,6 +341,14 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
         ref.watch(equityConfigStreamProvider).value ?? const EquityConfig();
     final holdersAsync = ref.watch(shareholdersStreamProvider);
     final holders = holdersAsync.value ?? [];
+    final pendingSignupsRaw =
+        ref.watch(pendingShareholdersStreamProvider).value ?? const [];
+    final activeHolderUids =
+        holders.where((h) => h.isActive).map((h) => h.uid).toSet();
+    final pendingSignups = filterAndSortPendingShareholders(
+      candidates: pendingSignupsRaw,
+      activeShareholderUids: activeHolderUids,
+    );
     final unpaidHolders = holders
         .where((h) => h.unpaidDividendBalanceLkr > 0)
         .toList()
@@ -316,6 +358,9 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       children: [
+        // Live Pending Self-Registered Shareholder Approvals
+        _buildPendingSignupsSection(isDark, pendingSignups, config),
+
         // 4 KPI Cards (Dynamic Equity)
         Row(
           children: [
@@ -3705,6 +3750,628 @@ class _ShareholdersScreenState extends ConsumerState<ShareholdersScreen>
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildPendingSignupsSection(
+    bool isDark,
+    List<PendingShareholderSignup> pendingSignups,
+    EquityConfig config,
+  ) {
+    if (pendingSignups.isEmpty) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.04)
+              : Colors.black.withValues(alpha: 0.03),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.verified_user_outlined,
+              size: 16,
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.lightTextSecondary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'No pending shareholder approvals',
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.lightTextSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark
+            ? AppColors.darkPrimaryGold.withValues(alpha: 0.08)
+            : AppColors.darkPrimaryGold.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppColors.darkPrimaryGold.withValues(alpha: 0.55),
+          width: 1.2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.how_to_reg_rounded,
+                color: AppColors.darkPrimaryGold,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Pending Shareholder Sign-Ups',
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : AppColors.lightNavy,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF22C55E).withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFF22C55E)),
+                ),
+                child: Text(
+                  '${pendingSignups.length} Waiting',
+                  style: const TextStyle(
+                    color: Color(0xFF22C55E),
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...pendingSignups.map(
+            (applicant) =>
+                _buildPendingSignupCard(isDark, applicant, config),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPendingSignupCard(
+    bool isDark,
+    PendingShareholderSignup applicant,
+    EquityConfig config,
+  ) {
+    final displayName =
+        applicant.name.isNotEmpty ? applicant.name : 'Unnamed Applicant';
+    final registeredText = applicant.createdAt != null
+        ? _dateTimeFmt.format(applicant.createdAt!)
+        : 'Recently registered';
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkCardSurface : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor:
+                    AppColors.darkPrimaryGold.withValues(alpha: 0.18),
+                child: Text(
+                  displayName[0].toUpperCase(),
+                  style: const TextStyle(
+                    color: AppColors.darkPrimaryGold,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayName,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? Colors.white : AppColors.lightNavy,
+                      ),
+                    ),
+                    Text(
+                      applicant.email.isNotEmpty
+                          ? applicant.email
+                          : 'No email provided',
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.lightTextSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.darkPrimaryGold.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.darkPrimaryGold),
+                ),
+                child: const Text(
+                  'PENDING',
+                  style: TextStyle(
+                    color: AppColors.darkPrimaryGold,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(
+                Icons.phone_outlined,
+                size: 14,
+                color: isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.lightTextSecondary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  applicant.phone.isNotEmpty
+                      ? applicant.phone
+                      : 'No phone number',
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark ? Colors.white70 : Colors.black87,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(
+                Icons.schedule_rounded,
+                size: 14,
+                color: isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.lightTextSecondary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Registered: $registeredText',
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: isDark
+                        ? AppColors.darkTextSecondary
+                        : AppColors.lightTextSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFEF4444),
+                    side: const BorderSide(color: Color(0xFFEF4444)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () =>
+                      _showRejectPendingShareholderDialog(context, applicant),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  label: const Text(
+                    'Reject',
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF22C55E),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () => _showApprovePendingShareholderDialog(
+                    context,
+                    applicant,
+                    config,
+                  ),
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: const Text(
+                    'Approve',
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showApprovePendingShareholderDialog(
+    BuildContext context,
+    PendingShareholderSignup applicant,
+    EquityConfig config,
+  ) {
+    final sharesCtrl = TextEditingController(text: '0');
+    final displayName =
+        applicant.name.isNotEmpty ? applicant.name : applicant.email;
+    bool isSubmitting = false;
+    String? inlineError;
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final sharesVal = int.tryParse(sharesCtrl.text.trim()) ?? 0;
+            final previewCost = sharesVal * config.sharePriceLkr;
+
+            return AlertDialog(
+              backgroundColor: const Color(0xFF16264C),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: const Row(
+                children: [
+                  Icon(Icons.verified_user_rounded, color: Color(0xFF22C55E)),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Approve Shareholder',
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 17,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayName,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Email: ${applicant.email}',
+                      style:
+                          const TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                    Text(
+                      'Phone: ${applicant.phone.isNotEmpty ? applicant.phone : "Not provided"}',
+                      style:
+                          const TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Pool Available: ${_intFmt.format(config.availableInvestorShares)} shares • Cap: ${config.activeShareholderCount}/${config.maxShareholders}',
+                      style: const TextStyle(
+                        color: AppColors.darkPrimaryGold,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: sharesCtrl,
+                      keyboardType: TextInputType.number,
+                      style: const TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      onChanged: (_) => setDialogState(() => inlineError = null),
+                      decoration: InputDecoration(
+                        labelText: 'Initial Shares to Assign (Optional)',
+                        hintText: '0',
+                        labelStyle: const TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 12,
+                        ),
+                        filled: true,
+                        fillColor: Colors.white,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    if (sharesVal > 0) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Investment Value: LKR ${_lkrFmt.format(previewCost)}',
+                        style: const TextStyle(
+                          color: Color(0xFF22C55E),
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                    if (inlineError != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        inlineError!,
+                        style: const TextStyle(
+                          color: Color(0xFFFCA5A5),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(color: Colors.white60),
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF22C55E),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          final raw = sharesCtrl.text.trim();
+                          final parsed = raw.isEmpty ? 0 : int.tryParse(raw);
+                          if (parsed == null || parsed < 0) {
+                            setDialogState(() {
+                              inlineError =
+                                  'Enter a valid non-negative whole share count.';
+                            });
+                            return;
+                          }
+                          if (parsed > config.availableInvestorShares) {
+                            setDialogState(() {
+                              inlineError =
+                                  'Exceeds available investor pool (${_intFmt.format(config.availableInvestorShares)} shares left).';
+                            });
+                            return;
+                          }
+
+                          setDialogState(() {
+                            isSubmitting = true;
+                            inlineError = null;
+                          });
+                          try {
+                            await ref
+                                .read(equityServiceProvider)
+                                .approvePendingShareholder(
+                                  applicant: applicant,
+                                  initialShares: parsed,
+                                );
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (context.mounted) {
+                              AppSnackBar.showSuccess(
+                                context,
+                                'Approved $displayName as a Shareholder',
+                              );
+                            }
+                          } catch (e) {
+                            if (ctx.mounted) {
+                              setDialogState(() {
+                                isSubmitting = false;
+                                inlineError =
+                                    e.toString().replaceFirst('Exception: ', '');
+                              });
+                            }
+                          }
+                        },
+                  child: isSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'APPROVE',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showRejectPendingShareholderDialog(
+    BuildContext context,
+    PendingShareholderSignup applicant,
+  ) {
+    final displayName =
+        applicant.name.isNotEmpty ? applicant.name : applicant.email;
+    bool isSubmitting = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              backgroundColor: const Color(0xFF16264C),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: const Row(
+                children: [
+                  Icon(Icons.person_off_rounded, color: Color(0xFFEF4444)),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Reject Sign-Up?',
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 17,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              content: Text(
+                'Reject shareholder registration for "$displayName" (${applicant.email})? No shareholder profile will be created.',
+                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(color: Colors.white60),
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFEF4444),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          setDialogState(() => isSubmitting = true);
+                          try {
+                            await ref
+                                .read(equityServiceProvider)
+                                .rejectPendingShareholder(applicant: applicant);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (context.mounted) {
+                              AppSnackBar.showInfo(
+                                context,
+                                'Rejected sign-up for $displayName',
+                              );
+                            }
+                          } catch (e) {
+                            if (ctx.mounted) {
+                              setDialogState(() => isSubmitting = false);
+                            }
+                            if (context.mounted) {
+                              AppSnackBar.showError(
+                                context,
+                                'Failed to reject: $e',
+                              );
+                            }
+                          }
+                        },
+                  child: isSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'REJECT',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 
