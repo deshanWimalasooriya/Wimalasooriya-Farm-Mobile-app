@@ -24,14 +24,36 @@ service cloud.firestore {
       );
     }
 
+    // Safely validates customer Egg Bag claims (prevents cheating & handles first-time null/missing fields)
+    function isValidEggBagClaimUpdate(oldData, newData) {
+      let rawOldBal = oldData.get('eggBagBalance', 0);
+      let oldBal = rawOldBal is int ? rawOldBal : 0;
+      let newBal = newData.get('eggBagBalance', -1);
+
+      let rawOldClaimed = oldData.get('totalEggBagClaimed', 0);
+      let oldClaimed = rawOldClaimed is int ? rawOldClaimed : 0;
+      let newClaimed = newData.get('totalEggBagClaimed', oldClaimed);
+
+      let diff = newBal is int ? (oldBal - newBal) : -1;
+
+      return newBal is int &&
+        newBal >= 0 &&
+        diff > 0 &&
+        newClaimed is int &&
+        (
+          !newData.diff(oldData).affectedKeys().hasAny(['totalEggBagClaimed']) ||
+          newClaimed == oldClaimed + diff
+        );
+    }
+
     // Users & Customer Loyalty Profiles
     match /users/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
       allow create: if isSignedIn() && (request.auth.uid == uid || isAdmin());
       allow delete: if isAdmin();
 
-      // Customers can read/update their own basic shop info and can ONLY
-      // atomically decrement (never increment) their own eggBagBalance when claiming.
+      // Customers can update basic shop info and can ONLY atomically deduct
+      // eggBagBalance while incrementing totalEggBagClaimed by the exact same amount.
       // Admin has full update access.
       allow update: if isAdmin() || (
         isSignedIn() &&
@@ -41,16 +63,14 @@ service cloud.firestore {
           'loyaltyPoints',
           'lifetimeEggsPurchased',
           'loyaltyTier',
-          'eggBagCarryOver',
-          'totalEggBagClaimed'
+          'eggBagCarryOver'
         ]) &&
         (
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['eggBagBalance']) ||
-          (
-            request.resource.data.eggBagBalance is int &&
-            request.resource.data.eggBagBalance >= 0 &&
-            request.resource.data.eggBagBalance < resource.data.get('eggBagBalance', 0)
-          )
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'eggBagBalance',
+            'totalEggBagClaimed'
+          ]) ||
+          isValidEggBagClaimUpdate(resource.data, request.resource.data)
         )
       );
     }
@@ -220,26 +240,33 @@ service cloud.firestore {
     match /support_chats/{chatId} {
       allow read: if isSignedIn() && (
         isAdmin() ||
-        request.auth.uid in resource.data.get('participantIds', [])
+        chatId == 'customer_' + request.auth.uid ||
+        chatId == 'shareholder_' + request.auth.uid ||
+        (resource != null && request.auth.uid in resource.data.get('participantIds', []))
       );
       allow create: if isSignedIn() && (
         isAdmin() ||
+        chatId == 'customer_' + request.auth.uid ||
+        chatId == 'shareholder_' + request.auth.uid ||
         request.auth.uid in request.resource.data.get('participantIds', [])
       );
       allow update: if isSignedIn() && (
         isAdmin() ||
-        request.auth.uid in resource.data.get('participantIds', [])
+        chatId == 'customer_' + request.auth.uid ||
+        chatId == 'shareholder_' + request.auth.uid ||
+        (resource != null && request.auth.uid in resource.data.get('participantIds', []))
       );
       allow delete: if isAdmin();
 
       match /messages/{messageId} {
-        allow read: if isSignedIn() && (
+        allow read, create: if isSignedIn() && (
           isAdmin() ||
-          request.auth.uid in get(/databases/$(database)/documents/support_chats/$(chatId)).data.get('participantIds', [])
-        );
-        allow create: if isSignedIn() && (
-          isAdmin() ||
-          request.auth.uid in get(/databases/$(database)/documents/support_chats/$(chatId)).data.get('participantIds', [])
+          chatId == 'customer_' + request.auth.uid ||
+          chatId == 'shareholder_' + request.auth.uid ||
+          (
+            exists(/databases/$(database)/documents/support_chats/$(chatId)) &&
+            request.auth.uid in get(/databases/$(database)/documents/support_chats/$(chatId)).data.get('participantIds', [])
+          )
         );
         allow update, delete: if isAdmin();
       }

@@ -297,11 +297,11 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           onUndo: () async {
             try {
               await db.undoFinanceTransaction(newTxId, category: 'Eggs', eggQuantity: soldCount);
-              if (context.mounted) {
+              if (mounted) {
                 AppSnackBar.showSuccess(context, 'Undone: Restored $soldCount eggs to inventory.');
               }
             } catch (err) {
-              if (context.mounted) AppSnackBar.showError(context, 'Notice: $err');
+              if (mounted) AppSnackBar.showError(context, 'Notice: $err');
             }
           },
         );
@@ -905,7 +905,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: availableEggs > 0 ? AppColors.darkPrimaryGold.withOpacity(0.5) : const Color(0xFFEF4444),
+                color: availableEggs > 0 ? AppColors.darkPrimaryGold.withValues(alpha: 0.5) : const Color(0xFFEF4444),
                 width: 1.2,
               ),
             ),
@@ -914,7 +914,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: (availableEggs > 0 ? AppColors.darkPrimaryGold : const Color(0xFFEF4444)).withOpacity(0.18),
+                    color: (availableEggs > 0 ? AppColors.darkPrimaryGold : const Color(0xFFEF4444)).withValues(alpha: 0.18),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -954,7 +954,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: (availableEggs > 0 ? const Color(0xFF22C55E) : const Color(0xFFEF4444)).withOpacity(0.15),
+                    color: (availableEggs > 0 ? const Color(0xFF22C55E) : const Color(0xFFEF4444)).withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
                       color: availableEggs > 0 ? const Color(0xFF22C55E) : const Color(0xFFEF4444),
@@ -1187,7 +1187,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: AppColors.darkPrimaryGold.withOpacity(0.18),
+                            color: AppColors.darkPrimaryGold.withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(color: AppColors.darkPrimaryGold, width: 0.8),
                           ),
@@ -1315,8 +1315,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                   : null;
 
               return DropdownButtonFormField<String>(
+                key: ValueKey('salary_worker_$validWorkerId'),
                 isExpanded: true,
-                value: validWorkerId,
+                initialValue: validWorkerId,
                 dropdownColor: const Color(0xFF0B1B3D),
                 style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
                 decoration: InputDecoration(
@@ -1523,8 +1524,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           if (isVehicleMode) ...[
             // Vehicle Selector Dropdown
             DropdownButtonFormField<String?>(
+              key: ValueKey('maint_vehicle_${vehicles.any((v) => v.vehicleId == _selectedMaintVehicle?.vehicleId) ? _selectedMaintVehicle?.vehicleId : null}'),
               isExpanded: true,
-              value: vehicles.any((v) => v.vehicleId == _selectedMaintVehicle?.vehicleId) ? _selectedMaintVehicle?.vehicleId : null,
+              initialValue: vehicles.any((v) => v.vehicleId == _selectedMaintVehicle?.vehicleId) ? _selectedMaintVehicle?.vehicleId : null,
               dropdownColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,
               style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
               decoration: InputDecoration(
@@ -1577,8 +1579,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
 
             // Vehicle Maintenance Type
             DropdownButtonFormField<String>(
+              key: ValueKey('maint_type_$_maintType'),
               isExpanded: true,
-              value: _maintType,
+              initialValue: _maintType,
               dropdownColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,
               style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
               decoration: InputDecoration(
@@ -1613,8 +1616,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
             LayoutBuilder(
               builder: (ctx, constraints) {
                 final driverField = DropdownButtonFormField<String?>(
+                  key: ValueKey('maint_driver_${availableDrivers.contains(_selectedMaintDriverName) ? _selectedMaintDriverName : null}'),
                   isExpanded: true,
-                  value: availableDrivers.contains(_selectedMaintDriverName)
+                  initialValue: availableDrivers.contains(_selectedMaintDriverName)
                       ? _selectedMaintDriverName
                       : null,
                   dropdownColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,

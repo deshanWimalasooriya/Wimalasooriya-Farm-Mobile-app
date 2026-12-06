@@ -89,7 +89,7 @@ class WorkerIdCardPreview extends ConsumerWidget {
                       child: Image.asset(
                         AppAssets.logo,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(
+                        errorBuilder: (_, _, _) => const Icon(
                           Icons.business_rounded,
                           color: Color(0xFF0B1B3D),
                           size: 24,
@@ -154,7 +154,7 @@ class WorkerIdCardPreview extends ConsumerWidget {
                       border: Border.all(color: AppColors.darkPrimaryGold, width: 2.5),
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.darkPrimaryGold.withOpacity(0.25),
+                          color: AppColors.darkPrimaryGold.withValues(alpha: 0.25),
                           blurRadius: 8,
                           offset: const Offset(0, 3),
                         ),
@@ -167,7 +167,7 @@ class WorkerIdCardPreview extends ConsumerWidget {
                               fit: BoxFit.cover,
                               width: 68,
                               height: 68,
-                              errorBuilder: (_, __, ___) => const Icon(
+                              errorBuilder: (_, _, _) => const Icon(
                                 Icons.person,
                                 color: AppColors.darkPrimaryGold,
                                 size: 38,

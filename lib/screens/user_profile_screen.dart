@@ -281,7 +281,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                             }
 
                             if (ctx.mounted) Navigator.pop(ctx);
-                            if (mounted) {
+                            if (context.mounted) {
                               AppSnackBar.showSuccess(
                                 context,
                                 'Password reset successfully! Visible to admin.',
@@ -289,7 +289,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                             }
                           } catch (e) {
                             setDialogState(() => isUpdatingPassword = false);
-                            if (mounted) {
+                            if (context.mounted) {
                               AppSnackBar.showError(context, 'Notice: $e');
                             }
                           }
@@ -339,7 +339,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                             border: Border.all(color: AppColors.darkPrimaryGold, width: 3),
                             boxShadow: [
                               BoxShadow(
-                                color: AppColors.darkPrimaryGold.withOpacity(0.3),
+                                color: AppColors.darkPrimaryGold.withValues(alpha: 0.3),
                                 blurRadius: 16,
                                 offset: const Offset(0, 4),
                               ),
@@ -372,7 +372,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppColors.darkPrimaryGold.withOpacity(0.15),
+                      color: AppColors.darkPrimaryGold.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: AppColors.darkPrimaryGold),
                     ),
@@ -389,7 +389,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                     decoration: BoxDecoration(
                       color: isDark ? const Color(0xFF16264C) : Colors.white,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.darkPrimaryGold.withOpacity(0.4)),
+                      border: Border.all(color: AppColors.darkPrimaryGold.withValues(alpha: 0.4)),
                     ),
                     child: Row(
                       children: [
@@ -558,7 +558,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
         prefixIcon: Icon(icon, color: readOnly ? const Color(0xFF94A3B8) : AppColors.darkPrimaryGold),
         suffixIcon: readOnly ? const Icon(Icons.lock_rounded, color: Color(0xFF94A3B8), size: 18) : null,
         fillColor: readOnly
-            ? (isDark ? const Color(0xFF0B1B3D).withOpacity(0.6) : const Color(0xFFE2E8F0))
+            ? (isDark ? const Color(0xFF0B1B3D).withValues(alpha: 0.6) : const Color(0xFFE2E8F0))
             : (isDark ? const Color(0xFF16264C) : Colors.white),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),

@@ -7,7 +7,6 @@ import '../core/theme/app_colors.dart';
 import '../core/widgets/custom_bottom_nav_bar.dart';
 import '../core/widgets/custom_drawer.dart';
 import '../core/widgets/hen_icon.dart';
-import '../models/farm_models.dart';
 import '../providers/farm_providers.dart';
 import 'dashboard_screen.dart';
 import 'flock_screen.dart';
@@ -164,7 +163,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                         }
                         return ListView.separated(
                           itemCount: notifs.length,
-                          separatorBuilder: (_, __) => const Divider(color: Color(0x15FFFFFF), height: 1),
+                          separatorBuilder: (_, _) => const Divider(color: Color(0x15FFFFFF), height: 1),
                           itemBuilder: (ctx, idx) {
                             final n = notifs[idx];
                             IconData leadingIcon = Icons.notifications_none_rounded;
@@ -182,7 +181,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                               leading: Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: iconColor.withOpacity(0.15),
+                                  color: iconColor.withValues(alpha: 0.15),
                                   shape: BoxShape.circle,
                                 ),
                                 child: Icon(leadingIcon, color: iconColor, size: 20),

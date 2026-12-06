@@ -12,7 +12,6 @@ import 'screens/splash_screen.dart';
 import 'screens/get_started_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_navigation_shell.dart';
-import 'screens/customer_home_screen.dart';
 import 'utils/app_snackbar.dart';
 
 void main() async {

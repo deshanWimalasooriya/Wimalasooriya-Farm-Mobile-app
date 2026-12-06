@@ -153,7 +153,7 @@ class CustomCurvedNavBar extends StatelessWidget {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.darkPrimaryGold.withOpacity(0.45),
+                          color: AppColors.darkPrimaryGold.withValues(alpha: 0.45),
                           blurRadius: 18,
                           spreadRadius: 2,
                           offset: const Offset(0, 4),
@@ -257,7 +257,7 @@ class _CurvedNavBarPainter extends CustomPainter {
     path.close();
 
     // Draw shadow
-    canvas.drawShadow(path, Colors.black.withOpacity(0.5), 8.0, true);
+    canvas.drawShadow(path, Colors.black.withValues(alpha: 0.5), 8.0, true);
 
     // Draw bar background
     canvas.drawPath(path, paint);

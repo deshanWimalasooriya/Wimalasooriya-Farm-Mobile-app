@@ -422,7 +422,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                     margin: const EdgeInsets.only(bottom: 14),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
-                      color: bannerColor.withOpacity(0.15),
+                      color: bannerColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: bannerColor, width: 1.2),
                     ),
@@ -486,7 +486,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFFC59B27).withOpacity(0.35),
+                      color: const Color(0xFFC59B27).withValues(alpha: 0.35),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -538,11 +538,11 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                   color: isDark ? const Color(0xFF16264C) : Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE2E8F0),
+                    color: isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.08),
+                      color: Colors.black.withValues(alpha: 0.08),
                       blurRadius: 14,
                       offset: const Offset(0, 4),
                     ),

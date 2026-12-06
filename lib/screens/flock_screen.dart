@@ -123,11 +123,11 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
           onUndo: () async {
             try {
               await db.undoFlockLog(newLogId, action: action, count: count);
-              if (context.mounted) {
+              if (mounted) {
                 AppSnackBar.showSuccess(context, 'Undone flock change for $count hens.');
               }
             } catch (err) {
-              if (context.mounted) AppSnackBar.showError(context, 'Notice: $err');
+              if (mounted) AppSnackBar.showError(context, 'Notice: $err');
             }
           },
         );
@@ -907,7 +907,7 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: AppColors.darkPrimaryGold.withOpacity(0.18),
+                            color: AppColors.darkPrimaryGold.withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(color: AppColors.darkPrimaryGold, width: 0.8),
                           ),
@@ -1008,11 +1008,11 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
                     onUndo: () async {
                       try {
                         await db.undoEggYieldLog(newLogId, count);
-                        if (context.mounted) {
+                        if (mounted) {
                           AppSnackBar.showSuccess(context, 'Undone: Deducted $count eggs from stock.');
                         }
                       } catch (err) {
-                        if (context.mounted) AppSnackBar.showError(context, 'Notice: $err');
+                        if (mounted) AppSnackBar.showError(context, 'Notice: $err');
                       }
                     },
                   );
@@ -1633,7 +1633,7 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
         color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: availableEggs > 0 ? AppColors.darkPrimaryGold.withOpacity(0.5) : const Color(0xFFEF4444),
+          color: availableEggs > 0 ? AppColors.darkPrimaryGold.withValues(alpha: 0.5) : const Color(0xFFEF4444),
           width: 1.2,
         ),
       ),
@@ -1642,7 +1642,7 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: (availableEggs > 0 ? AppColors.darkPrimaryGold : const Color(0xFFEF4444)).withOpacity(0.18),
+              color: (availableEggs > 0 ? AppColors.darkPrimaryGold : const Color(0xFFEF4444)).withValues(alpha: 0.18),
               shape: BoxShape.circle,
             ),
             child: Icon(
@@ -1686,7 +1686,7 @@ class _FlockScreenState extends ConsumerState<FlockScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: (availableEggs > 0 ? const Color(0xFF22C55E) : const Color(0xFFEF4444)).withOpacity(0.15),
+              color: (availableEggs > 0 ? const Color(0xFF22C55E) : const Color(0xFFEF4444)).withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(6),
               border: Border.all(
                 color: availableEggs > 0 ? const Color(0xFF22C55E) : const Color(0xFFEF4444),

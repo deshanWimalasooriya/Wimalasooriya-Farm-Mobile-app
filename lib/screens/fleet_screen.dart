@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../core/theme/app_colors.dart';
 import '../models/farm_models.dart';
 import '../providers/farm_providers.dart';
-import '../services/database_service.dart';
 import '../utils/app_snackbar.dart';
 
 class FleetScreen extends ConsumerStatefulWidget {
@@ -101,7 +100,7 @@ class _FleetScreenState extends ConsumerState<FleetScreen> with SingleTickerProv
               child: Image.asset(
                 'assets/logo/Corporate_logo_design_for_farm_9c195630.jpg',
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Icon(Icons.agriculture_rounded, color: AppColors.darkPrimaryGold),
+                errorBuilder: (_, _, _) => const Icon(Icons.agriculture_rounded, color: AppColors.darkPrimaryGold),
               ),
             ),
           ),
@@ -407,7 +406,7 @@ class _FleetScreenState extends ConsumerState<FleetScreen> with SingleTickerProv
                 return ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
                   itemCount: filtered.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 14),
+                  separatorBuilder: (_, _) => const SizedBox(height: 14),
                   itemBuilder: (ctx, idx) => _buildVehicleCard(filtered[idx], isDark),
                 );
               },
@@ -913,7 +912,7 @@ class _FleetScreenState extends ConsumerState<FleetScreen> with SingleTickerProv
                             : ListView.separated(
                                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                                 itemCount: logs.length,
-                                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                                separatorBuilder: (_, _) => const SizedBox(height: 10),
                                 itemBuilder: (context, idx) {
                                   final log = logs[idx];
                                   final dateStr = log.timestamp != null
@@ -1084,7 +1083,7 @@ class _FleetScreenState extends ConsumerState<FleetScreen> with SingleTickerProv
                         children: [
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              value: vehicleType,
+                              initialValue: vehicleType,
                               dropdownColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,
                               style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
                               decoration: InputDecoration(
@@ -1102,7 +1101,7 @@ class _FleetScreenState extends ConsumerState<FleetScreen> with SingleTickerProv
                           const SizedBox(width: 10),
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              value: fuelType,
+                              initialValue: fuelType,
                               dropdownColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,
                               style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
                               decoration: InputDecoration(
@@ -1141,7 +1140,8 @@ class _FleetScreenState extends ConsumerState<FleetScreen> with SingleTickerProv
 
                       // Vehicle Group Assignment
                       DropdownButtonFormField<String?>(
-                        value: validGroupId,
+                        key: ValueKey('fleet_group_$validGroupId'),
+                        initialValue: validGroupId,
                         dropdownColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,
                         style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
                         decoration: InputDecoration(
@@ -1190,7 +1190,7 @@ class _FleetScreenState extends ConsumerState<FleetScreen> with SingleTickerProv
                         children: [
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              value: insuranceType,
+                              initialValue: insuranceType,
                               dropdownColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,
                               style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
                               decoration: InputDecoration(
@@ -1512,7 +1512,7 @@ class _FleetScreenState extends ConsumerState<FleetScreen> with SingleTickerProv
           return ListView.separated(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
             itemCount: groups.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 14),
+            separatorBuilder: (_, _) => const SizedBox(height: 14),
             itemBuilder: (ctx, idx) {
               final group = groups[idx];
               final groupVehicles = allVehicles.where((v) => group.vehicleIds.contains(v.vehicleId) || v.groupId == group.id).toList();
@@ -1752,7 +1752,8 @@ class _FleetScreenState extends ConsumerState<FleetScreen> with SingleTickerProv
               content: unassignedList.isEmpty
                   ? const Text('All registered vehicles are already in this group or none available.')
                   : DropdownButtonFormField<String>(
-                      value: validSelectedId,
+                      key: ValueKey('assign_vehicle_$validSelectedId'),
+                      initialValue: validSelectedId,
                       dropdownColor: isDark ? const Color(0xFF0B1B3D) : Colors.white,
                       style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0B1B3D)),
                       decoration: InputDecoration(

@@ -45,175 +45,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  void _showNotificationSheet(
-    BuildContext context,
-    List<Map<String, dynamic>> vehicleAlerts,
-    bool isFeedLow,
-    int feedStock,
-    bool isHenLow,
-    int henCount,
-  ) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFF16264C),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Row(
-                children: [
-                  Icon(Icons.notifications_active_rounded, color: AppColors.darkPrimaryGold, size: 26),
-                  SizedBox(width: 10),
-                  Text('Active Farm Notifications', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (vehicleAlerts.isEmpty && !isFeedLow && !isHenLow)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24.0),
-                    child: Text('All operations normal. No critical alerts.', style: TextStyle(color: Colors.white70)),
-                  ),
-                )
-              else
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isHenLow)
-                          Container(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF8B1E1E).withOpacity(0.4),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFDC2626)),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.warning_rounded, color: Color(0xFFEF4444)),
-                                const SizedBox(width: 10),
-                                Expanded(child: Text('Low Hen Count: Only $henCount live hens remaining!', style: const TextStyle(color: Colors.white))),
-                              ],
-                            ),
-                          ),
-                        if (isFeedLow)
-                          Container(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF8B1E1E).withOpacity(0.4),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFDC2626)),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444)),
-                                const SizedBox(width: 10),
-                                Expanded(child: Text('Feed Stock Alert: $feedStock packets remaining.', style: const TextStyle(color: Colors.white))),
-                              ],
-                            ),
-                          ),
-                        ...vehicleAlerts.map((a) {
-                          final isExp = a['isExpired'] == true;
-                          final days = a['daysLeft'];
-                          final reg = a['regNumber'];
-                          final doc = a['docName'];
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: isExp ? const Color(0xFF8B1E1E).withOpacity(0.5) : const Color(0xFF3B2F04),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: isExp ? const Color(0xFFEF4444) : AppColors.darkPrimaryGold),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(isExp ? Icons.error_outline_rounded : Icons.alarm_rounded, color: isExp ? const Color(0xFFEF4444) : AppColors.darkPrimaryGold),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text('$reg — $doc', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        isExp ? 'Document expired! Renew immediately.' : 'Expires in $days day(s).',
-                                        style: TextStyle(color: isExp ? const Color(0xFFFCA5A5) : const Color(0xFFFDE68A), fontSize: 12),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  void _showAddTaskDialog(BuildContext context, WidgetRef ref) {
-    final titleController = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: const Color(0xFF16264C),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Row(
-            children: [
-              Icon(Icons.add_task_rounded, color: AppColors.darkPrimaryGold),
-              SizedBox(width: 10),
-              Text('Add Operational Task', style: TextStyle(color: Colors.white, fontSize: 18)),
-            ],
-          ),
-          content: TextField(
-            controller: titleController,
-            autofocus: true,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-            decoration: const InputDecoration(
-              labelText: 'Task Description / Title',
-              fillColor: Color(0xFF0B1B3D),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: Colors.white60)),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final text = titleController.text.trim();
-                if (text.isNotEmpty) {
-                  final db = ref.read(databaseServiceProvider);
-                  await db.addNewTask(text);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (context.mounted) {
-                    AppSnackBar.showSuccess(context, 'Added task: "$text"');
-                  }
-                }
-              },
-              child: const Text('SAVE TASK'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   Future<bool> _confirmDeleteTask(BuildContext context, WidgetRef ref, DailyTask task) async {
     final result = await showDialog<bool>(
       context: context,
@@ -527,12 +358,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         color: isDark ? AppColors.darkCardSurface : Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: const Color(0xFFDC2626).withOpacity(0.6),
+          color: const Color(0xFFDC2626).withValues(alpha: 0.6),
           width: 1.5,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.12),
+            color: Colors.black.withValues(alpha: 0.12),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -724,7 +555,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.darkPrimaryGold.withOpacity(0.3),
+                  color: AppColors.darkPrimaryGold.withValues(alpha: 0.3),
                   blurRadius: 8,
                   offset: const Offset(0, 3),
                 ),
@@ -968,7 +799,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ),
       ),
-      error: (_, __) => const SizedBox.shrink(),
+      error: (_, _) => const SizedBox.shrink(),
     );
   }
 
@@ -984,12 +815,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         color: isDark ? AppColors.darkCardSurface : Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: hasStock ? AppColors.darkPrimaryGold.withOpacity(0.6) : const Color(0xFFEF4444).withOpacity(0.6),
+          color: hasStock ? AppColors.darkPrimaryGold.withValues(alpha: 0.6) : const Color(0xFFEF4444).withValues(alpha: 0.6),
           width: 1.5,
         ),
         boxShadow: [
           BoxShadow(
-            color: (hasStock ? AppColors.darkPrimaryGold : const Color(0xFFEF4444)).withOpacity(0.12),
+            color: (hasStock ? AppColors.darkPrimaryGold : const Color(0xFFEF4444)).withValues(alpha: 0.12),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -1000,7 +831,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: (hasStock ? AppColors.darkPrimaryGold : const Color(0xFFEF4444)).withOpacity(0.18),
+              color: (hasStock ? AppColors.darkPrimaryGold : const Color(0xFFEF4444)).withValues(alpha: 0.18),
               shape: BoxShape.circle,
             ),
             child: Icon(
@@ -1033,7 +864,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                       decoration: BoxDecoration(
-                        color: (hasStock ? const Color(0xFF22C55E) : const Color(0xFFEF4444)).withOpacity(0.15),
+                        color: (hasStock ? const Color(0xFF22C55E) : const Color(0xFFEF4444)).withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(
                           color: hasStock ? const Color(0xFF22C55E) : const Color(0xFFEF4444),
@@ -1176,7 +1007,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   border: isCompleted
                       ? Border.all(color: const Color(0xFF22C55E), width: 2)
                       : Border.all(
-                          color: isDark ? AppColors.darkCardBorder.withOpacity(0.5) : AppColors.lightCardBorder,
+                          color: isDark ? AppColors.darkCardBorder.withValues(alpha: 0.5) : AppColors.lightCardBorder,
                           width: 1,
                         ),
                 ),

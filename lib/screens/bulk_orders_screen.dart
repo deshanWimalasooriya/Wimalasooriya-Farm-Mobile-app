@@ -412,7 +412,7 @@ class _BulkOrdersScreenState extends ConsumerState<BulkOrdersScreen> {
                 return ListView.separated(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   itemCount: filtered.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (ctx, idx) {
                     final order = filtered[idx];
                     return _buildOrderCard(
@@ -451,22 +451,22 @@ class _BulkOrdersScreenState extends ConsumerState<BulkOrdersScreen> {
 
     if (statusLower == 'accepted') {
       statusColor = const Color(0xFF0EA5E9);
-      statusBg = const Color(0xFF0EA5E9).withOpacity(0.15);
+      statusBg = const Color(0xFF0EA5E9).withValues(alpha: 0.15);
     } else if (statusLower == 'pending') {
       statusColor = AppColors.darkPrimaryGold;
-      statusBg = AppColors.darkPrimaryGold.withOpacity(0.15);
+      statusBg = AppColors.darkPrimaryGold.withValues(alpha: 0.15);
     } else if (statusLower == 'dispatched') {
       statusColor = const Color(0xFFF97316);
-      statusBg = const Color(0xFFF97316).withOpacity(0.15);
+      statusBg = const Color(0xFFF97316).withValues(alpha: 0.15);
     } else if (statusLower == 'delivered') {
       statusColor = const Color(0xFF22C55E);
-      statusBg = const Color(0xFF22C55E).withOpacity(0.15);
+      statusBg = const Color(0xFF22C55E).withValues(alpha: 0.15);
     } else if (statusLower == 'rejected' || statusLower == 'cancelled') {
       statusColor = const Color(0xFFEF4444);
-      statusBg = const Color(0xFFEF4444).withOpacity(0.15);
+      statusBg = const Color(0xFFEF4444).withValues(alpha: 0.15);
     } else {
       statusColor = Colors.grey;
-      statusBg = Colors.grey.withOpacity(0.15);
+      statusBg = Colors.grey.withValues(alpha: 0.15);
     }
 
     final displayName = order.shopName.isNotEmpty
@@ -481,7 +481,7 @@ class _BulkOrdersScreenState extends ConsumerState<BulkOrdersScreen> {
         border: Border.all(color: isDark ? AppColors.darkCardBorder : AppColors.lightCardBorder),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.2 : 0.04),
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
@@ -497,7 +497,7 @@ class _BulkOrdersScreenState extends ConsumerState<BulkOrdersScreen> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppColors.darkPrimaryGold.withOpacity(0.15),
+                  color: AppColors.darkPrimaryGold.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(Icons.storefront_rounded, color: AppColors.darkPrimaryGold, size: 20),
@@ -744,9 +744,9 @@ class _BulkOrdersScreenState extends ConsumerState<BulkOrdersScreen> {
               child: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEF4444).withOpacity(0.1),
+                  color: const Color(0xFFEF4444).withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFEF4444).withOpacity(0.3)),
+                  border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.3)),
                 ),
                 child: Row(
                   children: [

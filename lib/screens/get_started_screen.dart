@@ -40,7 +40,7 @@ class GetStartedScreen extends StatelessWidget {
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.darkPrimaryGold.withOpacity(0.4),
+                        color: AppColors.darkPrimaryGold.withValues(alpha: 0.4),
                         blurRadius: 40,
                         spreadRadius: 8,
                         offset: const Offset(0, 6),
@@ -98,7 +98,7 @@ class GetStartedScreen extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: const Color(0x6616264C),
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: Colors.white.withOpacity(0.12)),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
                       ),
                       child: Column(
                         children: [
@@ -137,7 +137,7 @@ class GetStartedScreen extends StatelessWidget {
                       backgroundColor: AppColors.darkPrimaryGold,
                       foregroundColor: const Color(0xFF0B1B3D),
                       elevation: 6,
-                      shadowColor: AppColors.darkPrimaryGold.withOpacity(0.4),
+                      shadowColor: AppColors.darkPrimaryGold.withValues(alpha: 0.4),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
@@ -196,7 +196,7 @@ class GetStartedScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: AppColors.darkPrimaryGold.withOpacity(0.15),
+            color: AppColors.darkPrimaryGold.withValues(alpha: 0.15),
             shape: BoxShape.circle,
           ),
           child: Icon(icon, color: AppColors.darkPrimaryGold, size: 20),

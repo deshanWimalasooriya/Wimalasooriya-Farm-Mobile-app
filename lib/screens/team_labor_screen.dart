@@ -1,11 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:intl/intl.dart';
-import '../core/constants/app_assets.dart';
 import '../core/theme/app_colors.dart';
 import '../models/farm_models.dart';
 import '../providers/farm_providers.dart';
@@ -107,7 +104,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                 await db.addRole(text);
 
                 if (ctx.mounted) Navigator.pop(ctx);
-                if (mounted) {
+                if (context.mounted) {
                   AppSnackBar.showSuccess(context, 'Role "$text" added successfully!');
                 }
               },
@@ -140,7 +137,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.4),
+                  color: Colors.black.withValues(alpha: 0.4),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -232,7 +229,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         margin: const EdgeInsets.only(bottom: 12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEF4444).withOpacity(0.18),
+                          color: const Color(0xFFEF4444).withValues(alpha: 0.18),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: const Color(0xFFEF4444), width: 1.2),
                         ),
@@ -329,7 +326,8 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                       children: [
                         Expanded(
                           child: DropdownButtonFormField<String>(
-                            value: uniqueRoles.contains(role) ? role : uniqueRoles.first,
+                            key: ValueKey('worker_role_${uniqueRoles.contains(role) ? role : uniqueRoles.first}'),
+                            initialValue: uniqueRoles.contains(role) ? role : uniqueRoles.first,
                             dropdownColor: const Color(0xFF0B1B3D),
                             style: const TextStyle(color: Colors.white),
                             decoration: const InputDecoration(
@@ -401,7 +399,8 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                     const SizedBox(height: 6),
 
                     DropdownButtonFormField<String?>(
-                      value: validGroupId,
+                      key: ValueKey('worker_group_$validGroupId'),
+                      initialValue: validGroupId,
                       dropdownColor: const Color(0xFF0B1B3D),
                       style: const TextStyle(color: Colors.white),
                       decoration: const InputDecoration(
@@ -565,7 +564,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                       }
 
                       if (ctx.mounted) Navigator.pop(ctx);
-                      if (mounted) {
+                      if (context.mounted) {
                         AppSnackBar.showSuccess(
                           context,
                           'Registered $role: ${nameCtrl.text.trim()} ($nextId) | Password: ${result['password']}',
@@ -574,8 +573,12 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                       }
                     } catch (e) {
                       final errorString = e.toString().replaceFirst('Exception: ', '');
-                      setDialogState(() => inlineError = errorString);
-                      _showTopLayerToast(context, errorString, isError: true);
+                      if (ctx.mounted) {
+                        setDialogState(() => inlineError = errorString);
+                      }
+                      if (context.mounted) {
+                        _showTopLayerToast(context, errorString, isError: true);
+                      }
                     }
                   },
                   child: const Text('ADD WORKER', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -644,7 +647,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
 
                     // Supervisor Selector from existing workers in Firestore
                     DropdownButtonFormField<String>(
-                      value: selectedSupervisorId,
+                      initialValue: selectedSupervisorId,
                       dropdownColor: const Color(0xFF0B1B3D),
                       style: const TextStyle(color: Colors.white),
                       decoration: const InputDecoration(
@@ -732,7 +735,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                     await db.createLaborGroup(newGroup);
 
                     if (ctx.mounted) Navigator.pop(ctx);
-                    if (mounted) {
+                    if (context.mounted) {
                       AppSnackBar.showSuccess(
                         context,
                         'Created Labor Group "${newGroup.name}"',
@@ -797,7 +800,8 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                   const Text('Select worker to assign to this team:', style: TextStyle(color: Colors.white70, fontSize: 14)),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    value: validSelectedId,
+                    key: ValueKey('assign_worker_$validSelectedId'),
+                    initialValue: validSelectedId,
                     dropdownColor: const Color(0xFF0B1B3D),
                     style: const TextStyle(color: Colors.white),
                     decoration: const InputDecoration(
@@ -852,7 +856,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                     );
 
                     if (ctx.mounted) Navigator.pop(ctx);
-                    if (mounted) {
+                    if (context.mounted) {
                       AppSnackBar.showSuccess(
                         context,
                         'Worker assigned to "${group.name}"',
@@ -975,7 +979,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                     );
 
                     if (ctx.mounted) Navigator.pop(ctx);
-                    if (mounted) {
+                    if (context.mounted) {
                       AppSnackBar.showSuccess(
                         context,
                         'Password updated for ${worker.name} (Visible to admin)',
@@ -987,107 +991,6 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
               ],
             );
           },
-        );
-      },
-    );
-  }
-
-  // ==================== PRINTABLE LANYARD ID CARD GENERATOR MODAL ====================
-  void _showLanyardIdCardDialog(BuildContext context, Worker worker) {
-    WorkerIdCardDialog.show(context, worker);
-  }
-
-  // ==================== QR PASSPORT DIALOG (WITH SHARING) ====================
-  void _showQrPassport(BuildContext context, Worker worker) {
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: const Color(0xFF16264C),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text(
-            '${worker.name} — Full-Detail QR Passport',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: QrImageView(
-                  data: worker.qrPayload,
-                  version: QrVersions.auto,
-                  size: 190.0,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'ID: ${worker.workerId}',
-                style: const TextStyle(color: AppColors.darkPrimaryGold, fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              Text('Role: ${worker.role}', style: const TextStyle(color: Colors.white70, fontSize: 14)),
-              if (worker.nic.isNotEmpty)
-                Text('NIC: ${worker.nic}', style: const TextStyle(color: Colors.white60, fontSize: 13)),
-              if (worker.groupName != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text('Team: ${worker.groupName}', style: const TextStyle(color: AppColors.darkPrimaryGold, fontSize: 13)),
-                ),
-            ],
-          ),
-          actions: [
-            Column(
-              children: [
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.darkPrimaryGold,
-                      foregroundColor: const Color(0xFF0B1B3D),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                    ),
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      WorkerIdCardDialog.show(context, worker);
-                    },
-                    icon: const Icon(Icons.badge_rounded, size: 18),
-                    label: const Text('GENERATE FULL ID CARD', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white30),
-                        ),
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: worker.qrPayload));
-                          AppSnackBar.showSuccess(context, 'QR payload copied to clipboard!');
-                        },
-                        icon: const Icon(Icons.copy_rounded, size: 16),
-                        label: const Text('COPY PAYLOAD', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text('Close', style: TextStyle(color: Colors.white60)),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
         );
       },
     );
@@ -1137,7 +1040,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                 final db = ref.read(databaseServiceProvider);
                 await db.deleteWorker(worker.workerId);
                 if (ctx.mounted) Navigator.pop(ctx);
-                if (mounted) {
+                if (context.mounted) {
                   AppSnackBar.showInfo(context, 'Deleted worker: ${worker.name}');
                 }
               },
@@ -1193,7 +1096,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                 final db = ref.read(databaseServiceProvider);
                 await db.deleteLaborGroup(group.id);
                 if (ctx.mounted) Navigator.pop(ctx);
-                if (mounted) {
+                if (context.mounted) {
                   AppSnackBar.showInfo(context, 'Deleted group "${group.name}"');
                 }
               },
@@ -1261,7 +1164,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                 final db = ref.read(databaseServiceProvider);
                 await db.paySalary(worker: worker, monthYear: currentMonthYear);
                 if (ctx.mounted) Navigator.pop(ctx);
-                if (mounted) {
+                if (context.mounted) {
                   AppSnackBar.showSuccess(
                     context,
                     'Paid Rs. ${_formatter.format(worker.monthlySalary.toInt())} to ${worker.name} ($currentMonthYear)',
@@ -1361,7 +1264,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                   Container(
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      color: AppColors.darkPrimaryGold.withOpacity(0.1),
+                      color: AppColors.darkPrimaryGold.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(Icons.people_outline_rounded, size: 64, color: AppColors.darkPrimaryGold),
@@ -1447,7 +1350,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                       itemCount: filteredWorkers.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
                       itemBuilder: (ctx, idx) {
                         final w = filteredWorkers[idx];
                         final currentMonth = DateFormat('MMMM yyyy').format(DateTime.now());
@@ -1476,7 +1379,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                                     decoration: BoxDecoration(
                                       color: const Color(0xFF0B1B3D),
                                       shape: BoxShape.circle,
-                                      border: Border.all(color: AppColors.darkPrimaryGold.withOpacity(0.5), width: 1.5),
+                                      border: Border.all(color: AppColors.darkPrimaryGold.withValues(alpha: 0.5), width: 1.5),
                                     ),
                                     child: Center(
                                       child: Text(
@@ -1503,9 +1406,9 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                                               Container(
                                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                                 decoration: BoxDecoration(
-                                                  color: AppColors.darkPrimaryGold.withOpacity(0.15),
+                                                  color: AppColors.darkPrimaryGold.withValues(alpha: 0.15),
                                                   borderRadius: BorderRadius.circular(6),
-                                                  border: Border.all(color: AppColors.darkPrimaryGold.withOpacity(0.4), width: 0.8),
+                                                  border: Border.all(color: AppColors.darkPrimaryGold.withValues(alpha: 0.4), width: 0.8),
                                                 ),
                                                 child: Text(
                                                   w.groupName!,
@@ -1637,7 +1540,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                   Container(
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      color: AppColors.darkPrimaryGold.withOpacity(0.1),
+                      color: AppColors.darkPrimaryGold.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(Icons.workspaces_outline, size: 64, color: AppColors.darkPrimaryGold),
@@ -1673,7 +1576,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
         return ListView.separated(
           padding: const EdgeInsets.all(16),
           itemCount: groups.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 14),
+          separatorBuilder: (_, _) => const SizedBox(height: 14),
           itemBuilder: (ctx, idx) {
             final group = groups[idx];
             final groupMembers = allWorkers.where((w) => group.memberWorkerIds.contains(w.workerId)).toList();
@@ -1698,7 +1601,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                         decoration: BoxDecoration(
                           color: const Color(0xFF0B1B3D),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.darkPrimaryGold.withOpacity(0.4)),
+                          border: Border.all(color: AppColors.darkPrimaryGold.withValues(alpha: 0.4)),
                         ),
                         child: const Icon(Icons.diversity_3_rounded, color: AppColors.darkPrimaryGold, size: 22),
                       ),
@@ -1776,7 +1679,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0B1B3D).withOpacity(0.5),
+                        color: const Color(0xFF0B1B3D).withValues(alpha: 0.5),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: Colors.white10),
                       ),
@@ -1797,7 +1700,7 @@ class _TeamLaborScreenState extends ConsumerState<TeamLaborScreen> with SingleTi
                           decoration: BoxDecoration(
                             color: const Color(0xFF0B1B3D),
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: AppColors.darkPrimaryGold.withOpacity(0.3)),
+                            border: Border.all(color: AppColors.darkPrimaryGold.withValues(alpha: 0.3)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,

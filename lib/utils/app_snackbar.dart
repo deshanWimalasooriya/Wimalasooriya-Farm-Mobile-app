@@ -119,7 +119,7 @@ class AppSnackBar {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFC59B27).withOpacity(0.25),
+                    color: const Color(0xFFC59B27).withValues(alpha: 0.25),
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(color: const Color(0xFFC59B27), width: 1),
                   ),

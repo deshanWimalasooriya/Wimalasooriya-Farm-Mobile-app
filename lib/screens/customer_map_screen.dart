@@ -213,12 +213,12 @@ class _CustomerMapScreenState extends ConsumerState<CustomerMapScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0B1B3D).withOpacity(0.88),
+                      color: const Color(0xFF0B1B3D).withValues(alpha: 0.88),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: AppColors.darkPrimaryGold, width: 1),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.2),
+                          color: Colors.black.withValues(alpha: 0.2),
                           blurRadius: 8,
                           offset: const Offset(0, 3),
                         ),
@@ -279,7 +279,7 @@ class _CustomerMapScreenState extends ConsumerState<CustomerMapScreen> {
               color: isDark ? const Color(0xFF0F2656) : Colors.white,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.12),
+                  color: Colors.black.withValues(alpha: 0.12),
                   blurRadius: 16,
                   offset: const Offset(0, -4),
                 ),

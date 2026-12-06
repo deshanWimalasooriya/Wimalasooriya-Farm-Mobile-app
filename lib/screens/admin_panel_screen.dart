@@ -162,7 +162,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> {
                   final db = ref.read(databaseServiceProvider);
                   await db.addNewTask(text);
                   if (ctx.mounted) Navigator.pop(ctx);
-                  if (mounted) {
+                  if (context.mounted) {
                     AppSnackBar.showSuccess(context, 'Added task: "$text"');
                   }
                 }
@@ -404,7 +404,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> {
                         end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.darkPrimaryGold.withOpacity(0.4)),
+                      border: Border.all(color: AppColors.darkPrimaryGold.withValues(alpha: 0.4)),
                     ),
                     child: Row(
                       children: [
@@ -602,7 +602,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> {
                                   shrinkWrap: true,
                                   physics: const NeverScrollableScrollPhysics(),
                                   itemCount: tasks.length,
-                                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                                  separatorBuilder: (_, _) => const SizedBox(height: 8),
                                   itemBuilder: (context, index) {
                                     final task = tasks[index];
                                     return Container(
@@ -613,7 +613,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> {
                                         border: Border.all(
                                           color: task.isCompleted
                                               ? const Color(0xFF22C55E)
-                                              : (isDark ? AppColors.darkCardBorder.withOpacity(0.5) : AppColors.lightCardBorder),
+                                              : (isDark ? AppColors.darkCardBorder.withValues(alpha: 0.5) : AppColors.lightCardBorder),
                                         ),
                                       ),
                                       child: Row(
@@ -693,7 +693,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF450A0A).withOpacity(0.35),
+                      color: const Color(0xFF450A0A).withValues(alpha: 0.35),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: const Color(0xFFDC2626), width: 1.5),
                     ),
