@@ -49,7 +49,18 @@ service cloud.firestore {
     // Users & Customer Loyalty Profiles
     match /users/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
-      allow create: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+
+      // Self-registration can ONLY create 'customer' or 'shareholder' roles with 0 starting balances
+      allow create: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == uid &&
+        request.resource.data.get('role', 'customer').lower() in ['customer', 'shareholder'] &&
+        request.resource.data.get('loyaltyPoints', 0) == 0 &&
+        request.resource.data.get('eggBagBalance', 0) == 0 &&
+        request.resource.data.get('lifetimeEggsPurchased', 0) == 0 &&
+        request.resource.data.get('totalEggBagClaimed', 0) == 0
+      );
+
       allow delete: if isAdmin();
 
       // Customers can update basic shop info and can ONLY atomically deduct
@@ -122,9 +133,9 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Farm settings & remote version control (`farm_settings/main_settings`)
+    // Farm settings & remote version control (`farm_settings/main_settings` readable publicly for website)
     match /farm_settings/{docId} {
-      allow read: if isSignedIn();
+      allow read: if docId == 'main_settings' || isSignedIn();
       allow write: if isAdmin();
     }
 
@@ -136,6 +147,22 @@ service cloud.firestore {
     match /catalogs/{docId} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
+    }
+
+    // Public Website Wholesale & Investor Inquiries (`web_inquiries`)
+    match /web_inquiries/{inquiryId} {
+      allow create: if request.resource.data.keys().hasAll(['name', 'phone', 'message', 'status']) &&
+                    request.resource.data.name is string &&
+                    request.resource.data.name.size() > 0 &&
+                    request.resource.data.name.size() <= 120 &&
+                    request.resource.data.phone is string &&
+                    request.resource.data.phone.size() > 0 &&
+                    request.resource.data.phone.size() <= 30 &&
+                    request.resource.data.message is string &&
+                    request.resource.data.message.size() > 0 &&
+                    request.resource.data.message.size() <= 2000 &&
+                    request.resource.data.status == 'new';
+      allow read, update, delete: if isAdmin();
     }
 
     // Financial Ledger, Egg Logs & Operational Collections (Admin-managed)

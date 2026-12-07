@@ -1,0 +1,46 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@layer base {
+  html {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    scroll-behavior: smooth;
+    background-color: #071229;
+    color: #ffffff;
+  }
+
+  body {
+    margin: 0;
+    background: radial-gradient(circle at 50% -20%, #0f2656 0%, #0b1b3d 48%, #071229 100%);
+    min-height: 100vh;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.gold-card {
+  background-color: rgba(22, 38, 76, 0.85);
+  border: 1px solid rgba(212, 175, 55, 0.2);
+  backdrop-filter: blur(12px);
+}
+
+.gold-card-hover {
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.gold-card-hover:hover {
+  border-color: rgba(229, 184, 66, 0.45);
+  box-shadow: 0 12px 32px -12px rgba(212, 175, 55, 0.2);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0b1b3d !important;
+  }
+}
